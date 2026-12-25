@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
-#include <vector>
 
 using namespace eng;
 
@@ -16,13 +15,7 @@ struct Coin {
     vec3 home;
 };
 
-// A soft spot drawn on the ground below the entity.
-struct BlobShadow {
-    float width;
-};
-
 class Meadow : public Game {
-    Texture shadow_;
     Entity hero_;
     std::mt19937 rng_{7};
     float velocity_y_ = 0;
@@ -34,19 +27,6 @@ class Meadow : public Game {
         return {x, 0, d(rng_)};
     }
 
-    // A soft round blob, generated rather than loaded.
-    static Texture make_shadow(Engine& engine) {
-        constexpr int n = 32;
-        std::vector<uint8_t> pixels(n * n * 4, 0);
-        for (int y = 0; y < n; ++y) {
-            for (int x = 0; x < n; ++x) {
-                const vec2 p = (vec2(x, y) + 0.5f) / float(n) * 2.0f - 1.0f;
-                pixels[size_t(y * n + x) * 4 + 3] = uint8_t(130 * glm::smoothstep(0.0f, 0.6f, 1.0f - glm::length(p)));
-            }
-        }
-        return engine.create_texture(n, n, pixels.data(), Filter::Linear);
-    }
-
 public:
     void configure(Config& config) override { config.title = "Meadow"; }
 
@@ -54,7 +34,6 @@ public:
         World& world = engine.world;
         const Texture tree = engine.load_texture("tree.png");
         const Texture coin = engine.load_texture("coin.png");
-        shadow_ = make_shadow(engine);
         engine.camera.distance = 15.0f;
 
         const float size = kHalfSize * 2 + 2;
@@ -69,17 +48,14 @@ public:
             const vec3 p = random_spot();
             if (glm::length(p) <= 4.0f) continue;
             const float s = scale(rng_);
-            world.create(Transform{.position = p, .scale = vec3(s)}, Sprite{.texture = tree, .size = {2, 3}},
-                         BlobShadow{1.8f * s});
+            world.create(Transform{.position = p, .scale = vec3(s)}, Sprite{.texture = tree, .size = {2, 3}});
             ++planted;
         }
         for (int i = 0; i < 12; ++i) {
             const vec3 p = random_spot();
-            world.create(Transform{.position = p}, Sprite{.texture = coin, .size = {0.6f, 0.6f}}, Coin{p},
-                         BlobShadow{0.6f});
+            world.create(Transform{.position = p}, Sprite{.texture = coin, .size = {0.6f, 0.6f}}, Coin{p});
         }
-        hero_ = world.create(Transform{}, Sprite{.texture = engine.load_texture("hero.png"), .size = {1, 1.5f}},
-                             BlobShadow{1.0f});
+        hero_ = world.create(Transform{}, Sprite{.texture = engine.load_texture("hero.png"), .size = {1, 1.5f}});
     }
 
     void update(Engine& engine) override {
@@ -108,18 +84,8 @@ public:
     }
 
     void draw(Engine& engine, float alpha) override {
-        World& world = engine.world;
-        const vec3 hero = interpolated(world, hero_, alpha).position;
+        const vec3 hero = interpolated(engine.world, hero_, alpha).position;
         engine.camera.target = {hero.x, 0.8f, hero.z};
-
-        world.each<const BlobShadow>([&](Entity e, const BlobShadow& shadow) {
-            const vec3 at = interpolated(world, e, alpha).position;
-            engine.draw({.position = {at.x, 0.02f, at.z}}, {.texture = shadow_,
-                                                           .size = {shadow.width, shadow.width * 0.6f},
-                                                           .pivot = {0.5f, 0.5f},
-                                                           .facing = Facing::Ground,
-                                                           .blend = true});
-        });
     }
 };
 

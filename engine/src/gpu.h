@@ -47,6 +47,8 @@ public:
 
     // Always mapped. Flush after writing, invalidate before reading.
     Buffer create_buffer(VkDeviceSize size, VkBufferUsageFlags usage, bool readback = false);
+    // Holds `data` in the GPU's own memory. Not mapped.
+    Buffer create_static_buffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage);
     // `transient` images live only within one render pass.
     Image create_image(VkExtent2D extent, VkFormat format, VkImageUsageFlags usage, VkImageAspectFlags aspect,
                        bool transient);

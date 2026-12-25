@@ -46,7 +46,7 @@ struct Sparkle {};
 } // namespace
 
 class Playground : public Game {
-    Texture stone_, shadow_;
+    Texture stone_;
     // By view: front, side, back.
     std::array<Clip, 3> idle_, walk_, jump_;
     Clip gem_, sparkle_;
@@ -62,9 +62,8 @@ class Playground : public Game {
         const vec3 x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
         struct Side {
             vec3 right, up;
-            float light;
         };
-        for (const Side& side : {Side{x, -z, 1.0f}, {x, y, 0.75f}, {-x, y, 0.5f}, {z, y, 0.55f}, {-z, y, 0.6f}}) {
+        for (const Side& side : {Side{x, -z}, {x, y}, {-x, y}, {z, y}, {-z, y}}) {
             const vec3 out = glm::cross(side.right, side.up);
             const vec2 area(std::abs(glm::dot(size, side.right)), std::abs(glm::dot(size, side.up)));
             const Face face{box, out * std::abs(glm::dot(size, out)) * 0.5f,
@@ -72,7 +71,7 @@ class Playground : public Game {
             world.create(place(at, face), face,
                          Sprite{.texture = stone_,
                                 .size = area,
-                                .color = vec4(vec3(color) * side.light, color.a),
+                                .color = color,
                                 .uv = {0, 0, area.x, area.y},
                                 .pivot = {0.5f, 0.5f},
                                 .facing = Facing::Fixed});
@@ -94,24 +93,11 @@ class Playground : public Game {
                      Collider{.size = vec3(0.6f), .offset = {0, 0.3f, 0}, .mask = kHeroLayer, .trigger = true});
     }
 
-    static Texture make_shadow(Engine& engine) {
-        constexpr int n = 32;
-        std::vector<uint8_t> pixels(n * n * 4, 0);
-        for (int y = 0; y < n; ++y) {
-            for (int x = 0; x < n; ++x) {
-                const vec2 p = (vec2(x, y) + 0.5f) / float(n) * 2.0f - 1.0f;
-                pixels[size_t(y * n + x) * 4 + 3] = uint8_t(130 * glm::smoothstep(0.0f, 0.6f, 1.0f - glm::length(p)));
-            }
-        }
-        return engine.create_texture(n, n, pixels.data(), Filter::Linear);
-    }
-
 public:
     void configure(Config& config) override { config.title = "Playground"; }
 
     void init(Engine& engine) override {
         stone_ = engine.load_texture("block.png");
-        shadow_ = make_shadow(engine);
         const Texture hero = engine.load_texture("hero.png"), items = engine.load_texture("items.png");
         for (int view = 0; view < 3; ++view) { // a row each: 2 frames of idling, 4 of walking, 1 of jumping
             const int row = view * 7;
@@ -182,7 +168,7 @@ public:
             if (!world.has<Gem>(touch.trigger)) continue;
             const Transform at = world.get<Transform>(touch.trigger);
             world.destroy(touch.trigger);
-            world.create(at, Sparkle{}, Sprite{.size = {1, 1}}, Animation{.clip = &sparkle_});
+            world.create(at, Sparkle{}, Sprite{.size = {1, 1}, .lit = false}, Animation{.clip = &sparkle_});
         }
         world.each<Sparkle, const Animation>([&](Entity e, Sparkle&, const Animation& animation) {
             if (animation.finished()) world.destroy(e);
@@ -226,15 +212,6 @@ public:
     void draw(Engine& engine, float alpha) override {
         const vec3 hero = interpolated(engine.world, hero_, alpha).position;
         engine.camera.target = hero + vec3(0, 0.8f, 0);
-
-        const auto below = engine.collision.raycast(hero + vec3(0, 0.5f, 0), {0, -1, 0}, 20, ~0u, hero_);
-        if (!below) return;
-        const float width = std::max(1.0f - below->distance * 0.15f, 0.3f);
-        const vec3 n = below->normal, right = glm::normalize(vec3(n.y, -n.x, 0));
-        engine.draw({.position = below->point + n * 0.02f,
-                     .rotation = glm::quat_cast(glm::mat3(right, glm::cross(n, right), n))},
-                    {.texture = shadow_, .size = {width, width * 0.6f}, .pivot = {0.5f, 0.5f},
-                     .facing = Facing::Fixed, .blend = true});
     }
 };
 

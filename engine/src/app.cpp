@@ -1,5 +1,7 @@
 #include "app.h"
 
+#include "assets.h"
+#include "gltf.h"
 #include "renderer.h"
 
 #include <algorithm>
@@ -8,52 +10,23 @@
 #include <string_view>
 #include <vector>
 
-#include <glm/gtc/matrix_transform.hpp>
-
 namespace eng {
 
-vec3 Camera::forward() const {
-    return -vec3(std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw));
-}
-
-mat4 Camera::view_proj(float aspect) const {
-    const vec3 eye = target - forward() * distance;
-    mat4 proj = glm::perspective(fov, aspect, 0.1f, 500.0f);
-    proj[1][1] = -proj[1][1]; // Vulkan's clip space points Y down
-    return proj * glm::lookAt(eye, target, vec3(0, 1, 0));
-}
-
-static std::string asset_path(const std::string& path) {
-#ifdef __ANDROID__
-    return path; // SDL resolves relative paths inside the APK's assets
-#else
-    return std::string(SDL_GetBasePath()) + "assets/" + path;
-#endif
-}
-
 Texture Engine::load_texture(const std::string& path, Filter filter) {
-    SDL_Surface* loaded = SDL_LoadPNG(asset_path(path).c_str());
-    if (!loaded) throw std::runtime_error("cannot load texture '" + path + "': " + SDL_GetError());
-    SDL_Surface* rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
-    SDL_DestroySurface(loaded);
-    if (!rgba) throw std::runtime_error("cannot convert texture '" + path + "': " + SDL_GetError());
-
-    // Surfaces may pad their rows; the GPU upload wants them tight.
-    std::vector<uint8_t> pixels(size_t(rgba->w) * rgba->h * 4);
-    for (int y = 0; y < rgba->h; ++y) {
-        SDL_memcpy(pixels.data() + size_t(y) * rgba->w * 4,
-                   static_cast<const uint8_t*>(rgba->pixels) + size_t(y) * rgba->pitch, size_t(rgba->w) * 4);
-    }
-    const int width = rgba->w, height = rgba->h;
-    SDL_DestroySurface(rgba);
-    return renderer_.create_texture(width, height, pixels.data(), filter);
+    const std::vector<uint8_t> file = read_asset(path);
+    const Pixels p = decode_png(file.data(), file.size(), path);
+    return renderer_.create_texture(p.width, p.height, p.rgba.data(), filter);
 }
+
+Model Engine::load_model(const std::string& path) { return renderer_.create_model(load_gltf(path, read_asset)); }
 
 Texture Engine::create_texture(int width, int height, const uint8_t* rgba, Filter filter) {
     return renderer_.create_texture(width, height, rgba, filter);
 }
 
 void Engine::draw(const Transform& transform, const Sprite& sprite) { renderer_.submit(transform, sprite); }
+void Engine::draw(const Transform& transform, const Mesh& mesh) { renderer_.submit(transform, mesh); }
+void Engine::draw(const Transform& transform, const PointLight& light) { renderer_.submit(transform, light); }
 
 namespace app {
 namespace {
@@ -165,6 +138,10 @@ void draw(App& app, float alpha) {
     World& world = app.engine->world;
     world.each<Transform, Sprite>(
         [&](Entity e, Transform&, Sprite& s) { app.renderer->submit(interpolated(world, e, alpha), s); });
+    world.each<Transform, Mesh>(
+        [&](Entity e, Transform&, Mesh& m) { app.renderer->submit(interpolated(world, e, alpha), m); });
+    world.each<Transform, PointLight>(
+        [&](Entity e, Transform&, PointLight& l) { app.renderer->submit(interpolated(world, e, alpha), l); });
 }
 
 template <class F>
@@ -236,7 +213,7 @@ SDL_AppResult iterate(void* state) {
         if (last && !app.options.screenshot.empty()) app.renderer->capture(app.options.screenshot);
 
         draw(app, alpha);
-        if (!app.renderer->render(app.engine->camera)) {
+        if (!app.renderer->render(app.engine->camera, app.engine->sun)) {
             SDL_Delay(5);
             return SDL_APP_CONTINUE;
         }

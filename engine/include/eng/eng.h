@@ -4,6 +4,8 @@
 #include <eng/animation.h>
 #include <eng/collision.h>
 #include <eng/components.h>
+#include <eng/light.h>
+#include <eng/model.h>
 
 #include <SDL3/SDL_scancode.h>
 
@@ -56,15 +58,21 @@ public:
     World world;
     Collision collision{world};
     Camera camera;
+    Sun sun;
     Input input;
 
     // Loads a PNG, relative to the game's assets/ directory.
     Texture load_texture(const std::string& path, Filter filter = Filter::Nearest);
     // `rgba` holds width * height sRGB pixels, 4 bytes each, top row first.
     Texture create_texture(int width, int height, const uint8_t* rgba, Filter filter = Filter::Nearest);
+    // Loads a static model from a .glb or .gltf file in assets/, with its textures.
+    // Throws if the file needs something the engine does not support.
+    Model load_model(const std::string& path);
 
     // Draws something that is not an entity, for one frame. Call from Game::draw.
     void draw(const Transform& transform, const Sprite& sprite);
+    void draw(const Transform& transform, const Mesh& mesh);
+    void draw(const Transform& transform, const PointLight& light);
     void quit() { quit_ = true; }
 
     explicit Engine(Renderer& renderer) : renderer_(renderer) {}
@@ -87,7 +95,7 @@ public:
     // touches, then sets the Sprite of every Animation.
     virtual void update(Engine&) {}
     // Runs once per displayed frame, before the engine draws every entity that has
-    // a Transform and a Sprite. Move the camera here. `alpha` in [0, 1) is how far
+    // a Transform and a Sprite, Mesh or PointLight. Move the camera here. `alpha` in [0, 1) is how far
     // time has moved from the previous update to the current one: pass it to
     // interpolated() to find where an entity is drawn.
     virtual void draw(Engine&, float /*alpha*/) {}

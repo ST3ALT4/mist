@@ -238,6 +238,36 @@ Buffer Gpu::create_buffer(VkDeviceSize size, VkBufferUsageFlags usage, bool read
     return buffer;
 }
 
+Buffer Gpu::create_static_buffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage) {
+    VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    info.size = size;
+    info.usage = usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    VmaAllocationCreateInfo alloc{};
+    alloc.usage = VMA_MEMORY_USAGE_AUTO;
+    Buffer buffer;
+    check(vmaCreateBuffer(allocator, &info, &alloc, &buffer.handle, &buffer.allocation, nullptr), "buffer creation");
+    buffer.size = size;
+
+    Buffer staging = create_buffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    std::memcpy(staging.mapped, data, size);
+    check(vmaFlushAllocation(allocator, staging.allocation, 0, size), "flush");
+    run_now([&](VkCommandBuffer cmd) {
+        const VkBufferCopy copy{0, 0, size};
+        vkCmdCopyBuffer(cmd, staging.handle, buffer.handle, 1, &copy);
+        VkMemoryBarrier2 to_draw{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        to_draw.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+        to_draw.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        to_draw.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT;
+        to_draw.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT;
+        VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dep.memoryBarrierCount = 1;
+        dep.pMemoryBarriers = &to_draw;
+        vkCmdPipelineBarrier2(cmd, &dep);
+    });
+    destroy(staging);
+    return buffer;
+}
+
 Image Gpu::create_image(VkExtent2D extent, VkFormat format, VkImageUsageFlags usage, VkImageAspectFlags aspect,
                         bool transient) {
     VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};

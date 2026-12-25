@@ -52,7 +52,8 @@ struct Sprite {
     vec4 uv{0, 0, 1, 1};     // u0 v0 u1 v1, top-left origin; swap u0/u1 to mirror
     vec2 pivot{0.5f, 0.0f};  // where the position is in the quad; default bottom centre
     Facing facing = Facing::Upright;
-    bool blend = false;      // false: hard edges. true: soft alpha
+    bool blend = false;      // false: hard edges, casts a shadow. true: soft alpha, casts none
+    bool lit = true;         // false: always its own colours, casts no shadow (UI, glowing things)
 };
 
 } // namespace eng

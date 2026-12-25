@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="@MIST_APP_ID@"
+    android:versionCode="@MIST_VERSION_CODE@"
+    android:versionName="@MIST_VERSION@">
+
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x403000" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <application android:label="@MIST_APP_TITLE@" @MIST_ICON@
+        android:theme="@style/Game"
+        android:appCategory="game"
+        android:extractNativeLibs="false"
+        android:enableOnBackInvokedCallback="false"
+        android:hasCode="true">
+        <!-- Handles all these changes itself: being restarted would lose the game. -->
+        <activity android:name="mist.engine.GameActivity"
+            android:exported="true"
+            android:launchMode="singleInstance"
+            android:alwaysRetainTaskState="true"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

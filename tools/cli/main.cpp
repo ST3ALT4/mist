@@ -19,8 +19,10 @@ namespace {
 constexpr const char* kUsage = R"(usage: mist <command>
 
   new <dir>                     create a game project
-  build [--release]             build the game in the current directory
-  run [--release] [-- args...]  build, then run it
+  build [options]               build the game in the current directory
+  run [options] [-- args...]    build, then run it
+    --release                   optimised, without checks
+    --android                   an APK; run installs and starts it over USB
   doctor                        check that the needed tools are installed
 
 Run a game with `-- --frames 60 --screenshot shot.png` to capture a frame.
@@ -97,16 +99,26 @@ int cmd_new(const fs::path& arg) {
     return 0;
 }
 
-fs::path build_dir(const fs::path& root, bool release) { return root / "build" / (release ? "release" : "debug"); }
+struct Target {
+    bool release = false;
+    bool android = false;
+};
 
-int cmd_build(const fs::path& root, bool release) {
-    const fs::path out = build_dir(root, release);
+fs::path build_dir(const fs::path& root, Target t) {
+    return root / "build" / (std::string(t.android ? "android-" : "") + (t.release ? "release" : "debug"));
+}
+
+int cmd_build(const fs::path& root, Target target) {
+    const fs::path out = build_dir(root, target);
     if (!fs::exists(out / "build.ninja")) {
-        const int status = run({"cmake", "-S", root.string(), "-B", out.string(), "-G", "Ninja",
-                                std::string("-DCMAKE_BUILD_TYPE=") + (release ? "Release" : "Debug"),
-                                "-DENG_SDK=" + sdk_root().string()});
-        if (status) return status;
+        std::vector<std::string> args{"cmake", "-S", root.string(), "-B", out.string(), "-G", "Ninja",
+                                      std::string("-DCMAKE_BUILD_TYPE=") + (target.release ? "Release" : "Debug"),
+                                      "-DMIST_SDK=" + sdk_root().string()};
+        if (target.android)
+            args.push_back("-DCMAKE_TOOLCHAIN_FILE=" + (sdk_root() / "cmake/android-toolchain.cmake").string());
+        if (const int status = run(args)) return status;
     }
+    if (target.android) return run({"cmake", "--build", out.string()});
     // clangd looks for this in the project root.
     const fs::path link = root / "compile_commands.json";
     std::error_code ec;
@@ -118,9 +130,44 @@ int cmd_build(const fs::path& root, bool release) {
     return run({"cmake", "--build", out.string()});
 }
 
-int cmd_run(const fs::path& root, bool release, const std::vector<std::string>& game_args) {
-    if (const int status = cmd_build(root, release)) return status;
-    std::vector<std::string> args{read_file(build_dir(root, release) / "mist_run_target")};
+fs::path android_home() {
+    if (const char* sdk = std::getenv("ANDROID_HOME"); sdk && *sdk) return sdk;
+    const char* home = std::getenv("HOME");
+    return fs::path(home ? home : "") / "Android/Sdk";
+}
+
+// Installs and starts the game, then shows its log until it ends.
+int run_on_android(const fs::path& out, const std::vector<std::string>& game_args) {
+    const std::string adb = (android_home() / "platform-tools/adb").string();
+    const std::string id = read_file(out / "mist_app_id");
+    if (const int status = run({adb, "install", "-r", read_file(out / "mist_run_target")})) return status;
+
+    std::string start = "am start -S -W -n " + id + "/mist.engine.GameActivity";
+    if (!game_args.empty()) {
+        std::string list;
+        for (const std::string& a : game_args) {
+            if (!list.empty()) list += ',';
+            for (char c : a) list += c == ',' ? std::string("\\,") : std::string(1, c);
+        }
+        start += " --esa args " + quote(list);
+    }
+    // What the game logs through SDL, by category, and Java exceptions.
+    const std::string show = "SDL/APP:V SDL/ERROR:V SDL/ASSERT:V SDL/VIDEO:V SDL/RENDER:V SDL/INPUT:V "
+                             "SDL/AUDIO:V SDL/CUSTOM:V AndroidRuntime:E '*:S'";
+    // Runs on the device. A crash is reported by another process, into a log of its own.
+    const std::string script = "since=$(date '+%m-%d %H:%M:%S.000'); " + start + " >/dev/null || exit 1; "
+        "pid=$(pidof " + id + "); "
+        "if [ -n \"$pid\" ]; then logcat -v brief --pid=$pid " + show + " & log=$!; "
+        "while [ \"$(pidof " + id + ")\" = \"$pid\" ]; do sleep 0.5; done; sleep 0.5; kill $log; fi; "
+        "logcat -d -v brief -b crash -T \"$since\"";
+    return run({adb, "shell", script});
+}
+
+int cmd_run(const fs::path& root, Target target, const std::vector<std::string>& game_args) {
+    if (const int status = cmd_build(root, target)) return status;
+    const fs::path out = build_dir(root, target);
+    if (target.android) return run_on_android(out, game_args);
+    std::vector<std::string> args{read_file(out / "mist_run_target")};
     args.insert(args.end(), game_args.begin(), game_args.end());
     return run(args);
 }
@@ -138,6 +185,13 @@ int cmd_doctor() {
         ok = ok && found;
         report(found ? "ok     " : "MISSING", tool);
     }
+    // Only needed for --android.
+    std::error_code ec;
+    const fs::path sdk = android_home();
+    const bool java = std::system((find + "javac" + quiet).c_str()) == 0;
+    report(java ? "ok     " : "missing", "javac (for Android)");
+    for (const char* part : {"platform-tools", "build-tools", "platforms", "ndk"})
+        report(fs::is_directory(sdk / part, ec) ? "ok     " : "missing", (sdk / part).string() + " (for Android)");
     std::cout << "sdk: " << sdk_root().string() << '\n';
     return ok ? 0 : 1;
 }
@@ -151,11 +205,13 @@ int dispatch(const std::vector<std::string>& args) {
     if (command == "new" && args.size() == 2) return cmd_new(args[1]);
     if (command == "doctor" && args.size() == 1) return cmd_doctor();
     if (command == "build" || command == "run") {
-        bool release = false;
+        Target target;
         std::vector<std::string> game_args;
         for (size_t i = 1; i < args.size(); ++i) {
             if (args[i] == "--release") {
-                release = true;
+                target.release = true;
+            } else if (args[i] == "--android") {
+                target.android = true;
             } else if (args[i] == "--" && command == "run") {
                 game_args.assign(args.begin() + long(i) + 1, args.end());
                 break;
@@ -164,7 +220,7 @@ int dispatch(const std::vector<std::string>& args) {
             }
         }
         const fs::path root = project_root();
-        return command == "build" ? cmd_build(root, release) : cmd_run(root, release, game_args);
+        return command == "build" ? cmd_build(root, target) : cmd_run(root, target, game_args);
     }
     std::cerr << kUsage;
     return 2;

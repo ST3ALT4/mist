@@ -21,6 +21,7 @@ The first game build clones pinned dependencies into `third_party/`.
     mist run                 # debug build, then run
     mist run --release
     mist run -- --gpu intel  # options after -- go to the game
+    mist run --android       # on a phone, see below
 
 In Neovim, `:set makeprg=mist\ build` makes `:make` fill the quickfix list.
 
@@ -32,8 +33,27 @@ Every game accepts these development options:
 | `--screenshot F.png` | save the last frame (default: frame 60) |
 | `--suspend-every N` | destroy and rebuild the window surface, as phones do in the background |
 | `--gpu NAME` | use the GPU whose name contains NAME |
+| `--stats` | log the frame rate every second |
 
 Set `SDL_VIDEODRIVER=offscreen` to run without a window (works on Mesa drivers).
+
+## Android
+
+`mist run --android` builds an APK, installs it over USB, starts it and shows its log
+until it closes. Debug builds check every Vulkan call, as on Linux, and accept the
+options above; `mist run --android --release` is the one to judge speed by.
+
+It needs a JDK (17 or newer) and, from the Android SDK, `platform-tools`, `build-tools`,
+a platform and an NDK. The newest installed of each is used. The SDK is looked for in
+`ANDROID_HOME`, else `~/Android/Sdk`; `mist doctor` shows what is missing. The phone
+needs Android 13, a 64-bit ARM processor, Vulkan 1.3 and USB debugging turned on.
+
+Give the app its permanent name and its title in the game's `CMakeLists.txt`. The
+version comes from `project(... VERSION 1.2)`, and the icon from `icon.png` beside it:
+
+    mist_add_game(mygame src/main.cpp APP_ID com.mycompany.mygame TITLE "My Game")
+
+Every build is signed with the debug key in `~/.android`, so none can go to a store yet.
 
 ## Entities
 
@@ -93,8 +113,8 @@ way, but one that moves further in an update than it is thick can pass them by.
 `.glb` and `.gltf` files work, with embedded or separate PNG textures. The engine uses
 positions, normals, one set of texture coordinates, the base colour and its texture, and
 opaque or masked materials. Textures always repeat; those whose sampler does not ask for
-linear filtering get hard pixels. Files with skinning, animations, morph targets,
-compression or see-through materials are refused with a message saying why.
+linear filtering get hard pixels. Animated models are shown at rest. Files with skinning,
+morph targets, compression or see-through materials are refused with a message saying why.
 
 ## Light
 
@@ -135,6 +155,7 @@ and casts no shadow. Neither do `blend` and `Ground` sprites.
 | `engine/src/gpu.cpp`, `swapchain.cpp`, `textures.cpp` | Vulkan device, window images, textures |
 | `engine/shaders/` | Slang shaders, compiled into the library; `lighting.slang` is shared |
 | `cmake/mist.cmake` | `mist_add_game()`, used by games |
+| `cmake/android.cmake`, `engine/android/` | packing the APK; the Java and XML parts of an app |
 | `tools/cli/` | the `mist` command |
 | `templates/game/` | what `mist new` copies |
 | `samples/meadow/` | example game made of sprites |
@@ -144,6 +165,6 @@ and casts no shadow. Neither do `blend` and `Ground` sprites.
 
 ## Status
 
-Works on Linux. The Windows code paths are untested. Android has some groundwork
-(touch input, surface loss, shared-library target) but no packaging, and has never
-been built. No audio, text, collision with 3D models or custom game shaders yet.
+Works on Linux. The Windows code paths are untested. Android works on the one phone
+tried so far (Adreno 810, Android 17), without release signing. No audio, text,
+collision with 3D models or custom game shaders yet.

@@ -37,6 +37,7 @@ struct Options {
     std::string screenshot; // save the last of those frames
     long suspend_every = 0; // act as if sent to the background and back every N frames
     std::string gpu;
+    bool stats = false;     // log the frame rate every second
 };
 
 struct App {
@@ -50,6 +51,9 @@ struct App {
     double accumulator = 0;
     long frame = 0;
     bool suspended = false;
+
+    uint64_t stats_since = 0, stats_last = 0, stats_worst = 0; // for --stats
+    int stats_frames = 0;
 
     SDL_FingerID stick_finger = 0;
     bool stick_active = false;
@@ -75,6 +79,7 @@ Options parse(int argc, char** argv) {
         else if (arg == "--screenshot") o.screenshot = value();
         else if (arg == "--suspend-every") o.suspend_every = count();
         else if (arg == "--gpu") o.gpu = value();
+        else if (arg == "--stats") o.stats = true;
         else throw std::runtime_error("unknown option " + std::string(arg));
     }
     if (!o.screenshot.empty() && !o.frames) o.frames = 60;
@@ -133,6 +138,21 @@ void step(App& app) {
     app.engine->input.pressed_.fill(false);
 }
 
+void count_frame(App& app) {
+    const uint64_t now = SDL_GetTicksNS();
+    if (app.stats_last) app.stats_worst = std::max(app.stats_worst, now - app.stats_last);
+    app.stats_last = now;
+    if (!app.stats_since) app.stats_since = now;
+    else ++app.stats_frames;
+    const uint64_t passed = now - app.stats_since;
+    if (passed < 1'000'000'000) return;
+    SDL_Log("%.1f fps, longest frame %.1f ms", app.stats_frames * 1e9 / double(passed),
+            double(app.stats_worst) * 1e-6);
+    app.stats_since = now;
+    app.stats_worst = 0;
+    app.stats_frames = 0;
+}
+
 void draw(App& app, float alpha) {
     app.game->draw(*app.engine, alpha);
     World& world = app.engine->world;
@@ -170,8 +190,11 @@ SDL_AppResult init(void** state, int argc, char** argv) {
         app->game = create_game();
         Config config;
         app->game->configure(config);
-        app->window = SDL_CreateWindow(config.title.c_str(), config.width, config.height,
-                                       SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#ifdef __ANDROID__
+        flags |= SDL_WINDOW_FULLSCREEN; // hides the status and navigation bars
+#endif
+        app->window = SDL_CreateWindow(config.title.c_str(), config.width, config.height, flags);
         if (!app->window) throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
 
         app->renderer = std::make_unique<Renderer>(app->window, config.clear_color, app->options.gpu);
@@ -218,6 +241,7 @@ SDL_AppResult iterate(void* state) {
             return SDL_APP_CONTINUE;
         }
         ++app.frame;
+        if (app.options.stats) count_frame(app);
         if (last) return SDL_APP_SUCCESS;
 
         if (app.options.suspend_every && app.frame % app.options.suspend_every == 0) {

@@ -98,6 +98,7 @@ and casts no shadow. Neither do `blend` and `Ground` sprites.
 | `tools/cli/` | the `eng` command |
 | `templates/game/` | what `eng new` copies |
 | `samples/meadow/` | example game made of sprites |
+| `samples/diorama/` | example 3D scene; `make_scene.py` writes its model |
 | `tests/` | unit tests, and a run of each sample checked by the Vulkan validation layers |
 
 ## Status

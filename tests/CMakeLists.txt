@@ -16,7 +16,7 @@ add_test(NAME unit COMMAND unit)
 
 # Runs the samples without a window, losing their surface on the way. Any message
 # from the Vulkan validation layers is a failure.
-foreach(sample meadow)
+foreach(sample meadow diorama)
   add_subdirectory(../samples/${sample} ${sample})
   add_test(NAME ${sample} COMMAND ${sample} --frames 60 --suspend-every 20 --screenshot ${sample}.png)
   set_tests_properties(${sample} PROPERTIES

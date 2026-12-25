@@ -1,8 +1,11 @@
-// Decides who a finger or mouse press belongs to: a button, the touch controls or the game.
+// Decides who a finger, the mouse or a key belongs to: something of the UI, the touch controls
+// or the game.
 #pragma once
 
 #include <mist/mist.h>
 
+#include <map>
+#include <optional>
 #include <vector>
 
 namespace mist {
@@ -17,6 +20,9 @@ struct Screen {
 Screen make_screen(vec2 pixels, const Rect& safe_pixels, float scale);
 Rect place_rect(const Screen& screen, const Place& place, vec2 size);
 
+inline constexpr Rect kNoClip{vec2(-1e9f), vec2(1e9f)};
+Rect overlap(const Rect& a, const Rect& b);
+
 class Pointers {
 public:
     // Positions are in UI units. `id` is 0 for the mouse. These come as they happen, between frames.
@@ -27,7 +33,17 @@ public:
     void cancel(uint64_t id, Input& input);
     void cancel_all(Input& input);
     void mouse_left(Input& input); // the window
+    void wheel(float up);          // in UI units
     void use_keyboard(Input& input); // or a gamepad
+    void hide_on_screen(Input& input) { hide_controls(input); }
+
+    // Keys and gamepads select one of the areas that `keys` was set for. `direction` is one
+    // step right, left, down (y 1) or up (y -1).
+    void go(vec2 direction);
+    // Presses what is selected. True if there is a menu: then the key was meant for it.
+    bool confirm();
+    // The same for a direction that a gamepad holds, once per frame: goes on after a moment.
+    void hold(vec2 direction, float seconds);
 
     // Lets go of controls that the game has turned off.
     void apply(Input& input);
@@ -37,37 +53,68 @@ public:
 
     // While a frame is drawn, by Ui. Areas claim touches from the next frame on, since
     // people touch what they see.
+    enum class Kind { Panel, Button, Slider, Scroll };
     struct Look {
-        bool clicked, pressed, hovered;
+        uint64_t id = 0;
+        bool clicked = false, pressed = false, hovered = false, selected = false;
+        std::optional<float> drag; // of a slider: how far along it was put, 0 to 1
+        int steps = 0;             // of a slider: by keys
     };
-    Look add_button(uint64_t name, const Rect& rect);
-    void add_panel(const Rect& rect) { next_.push_back({0, rect}); }
+    // `scroll` is the id of the scroll area it is in.
+    Look add(Kind kind, uint64_t name, const Rect& rect, bool keys = false, uint64_t scroll = 0);
     void end_frame();
+    // What was added is moved once a layout knows where it goes. From one count() to another.
+    size_t count() const { return next_.size(); }
+    void shift(size_t from, size_t to, vec2 by);
+    void clip(size_t from, size_t to, const Rect& rect);
+    void resize(size_t area, const Rect& rect) { next_[area].rect = rect; }
+    std::optional<Rect> selected_rect(size_t from, size_t to) const; // of those just added
+
+    // How far a scroll area was dragged since the last time this was asked, down is above 0.
+    float take_scroll(uint64_t scroll);
+    bool scrolling(uint64_t scroll) const;
 
     bool stick_held() const { return find_owner(Owner::Stick) != nullptr; }
     vec2 stick_start() const { return stick_start_; }
     bool on_screen_button_held() const { return find_owner(Owner::OnScreenButton) != nullptr; }
 
 private:
-    enum class Owner { Game, Button, Stick, OnScreenButton, Nobody };
+    enum class Owner { Game, Area, Stick, OnScreenButton, Nobody };
+    struct Area {
+        Kind kind;
+        uint64_t id;
+        Rect rect, clip;
+        bool keys;
+        uint64_t scroll;
+    };
     struct Press {
         uint64_t id;
         vec2 position;
         Owner owner;
-        uint64_t button;
-    };
-    struct Area {
-        uint64_t button; // 0 for a panel
-        Rect rect;
+        uint64_t area = 0;
+        bool slider = false;
+        uint64_t scroll = 0; // that it may turn out to drag
+        vec2 start{0};
+        bool scrolls = false, slides = false;
     };
     const Area* hit(vec2 position) const;
+    const Area* shown(uint64_t id) const;
+    const Area* selected() const;
+    const Area* first() const;
     Press* find(uint64_t id);
     const Press* find_owner(Owner owner) const;
     void hide_controls(Input& input);
+    void slide(const Press& press);
 
     std::vector<Press> presses_;
     std::vector<Area> shown_, next_; // topmost last
-    std::vector<uint64_t> clicks_;   // buttons whose click has not been asked for
+    std::vector<uint64_t> clicks_;   // on buttons, not asked for yet
+    std::map<uint64_t, float> drags_, scrolls_;
+    std::map<uint64_t, int> steps_;
+    uint64_t selected_ = 0;
+    bool by_keys_ = false; // the player last used keys or a gamepad: the selection shows
+    vec2 held_{0};
+    float held_for_ = 0;
     vec2 stick_start_{0};
     vec2 mouse_{0};
     bool mouse_inside_ = false;

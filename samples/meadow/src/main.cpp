@@ -109,9 +109,10 @@ public:
                     {.size = 32, .color = {1, 1, 1, fade}, .outline = 2.5f, .outline_color = {0, 0, 0, fade}});
         }
         if (collected_ == kCoins) {
-            ui.panel(Anchor::Center, {520, 260});
-            ui.text("You found them all!", {Anchor::Center, {0, -55}}, {.size = 42});
-            if (ui.button("Play again", {Anchor::Center, {0, 55}}, {260, 80})) start();
+            ui.column(Anchor::Center, {.gap = 30, .panel = true}, [&] {
+                ui.text("You found them all!", {.size = 42});
+                if (ui.button("Play again")) start();
+            });
         }
     }
 };

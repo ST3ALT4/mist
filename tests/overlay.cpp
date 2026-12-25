@@ -72,6 +72,39 @@ class Overlay : public Scene {
 
     static bool near(vec2 a, vec2 b) { return glm::distance(a, b) < 0.01f; }
 
+    float volume_ = 0.7f, lives_ = 3;
+    bool on_ = true, off_ = false;
+    int chosen_ = 0;
+
+    // One of everything, with rows, panels and scroll areas inside each other.
+    void gallery(Ui& ui) {
+        ui.row({Anchor::Center}, {.gap = 30, .panel = true, .keys = false}, [&] {
+            ui.column({.align = Align::Left}, [&] {
+                ui.text("Settings", {.size = 44});
+                ui.slider("Volume", volume_);
+                ui.slider("Lives", lives_, {.min = 1, .max = 9, .step = 1});
+                ui.toggle("Shadows", on_);
+                ui.toggle("A label that is much too long for this", off_);
+                ui.progress(float(frame_ % 100) / 100, {320, 24});
+            });
+            ui.scroll({300, 340}, {.gap = 10}, [&] {
+                for (int i = 0; i < 12; ++i) {
+                    if (i == 4) {
+                        ui.scroll({260, 100}, {.gap = 6}, [&] {
+                            for (int j = 0; j < 5; ++j) ui.text("inner " + std::to_string(j));
+                        });
+                    }
+                    ui.button("Level " + std::to_string(i), {.size = {260, 60}});
+                }
+            });
+        });
+        // A menu, so that something is selected: the test above ends with a gamepad.
+        ui.column({Anchor::TopRight, {-20, 20}}, {.gap = 8}, [&] {
+            chosen_ += ui.button("One", {.size = {160, 50}});
+            chosen_ += ui.button("Two", {.size = {160, 50}});
+        });
+    }
+
 public:
     void init(Engine& engine) override {
         expect(engine.ui.measure("text").x > 0, "init can measure text");
@@ -159,9 +192,25 @@ public:
             break;
         case 35:
             expect(shots_ == 2 && !engine.input.down("jump") && engine.input.down("shoot"), "a gamepad is pulled out");
+            pad_axis(7, SDL_GAMEPAD_AXIS_LEFTY, 0);
+            break;
+        // From here on there is a menu, see gallery().
+        case 50:
+            key(SDL_SCANCODE_DOWN, true);
+            key(SDL_SCANCODE_DOWN, false);
+            key(SDL_SCANCODE_SPACE, true);
+            break;
+        case 53:
+            expect(chosen_ == 1 && jumps_ == 2 && !engine.input.down("jump"), "Space is for the menu alone");
+            key(SDL_SCANCODE_SPACE, false);
+            pad_button(7, SDL_GAMEPAD_BUTTON_SOUTH, true);
+            break;
+        case 56:
+            expect(chosen_ == 2 && jumps_ == 2 && !engine.input.released("jump"), "so is the button of a gamepad");
+            pad_button(7, SDL_GAMEPAD_BUTTON_SOUTH, false);
             break;
         }
-        clicks_ += ui.button("Button", {button, Anchor::Center}, {200, 80});
+        clicks_ += ui.button("Button", {button, Anchor::Center}, {.size = {200, 80}});
 
         // Every size is new, so the glyph image fills up. Later one frame needs more than it holds.
         const float size = 20 + float(frame_ % 300) * 0.25f;
@@ -172,6 +221,7 @@ public:
                 ui.text("ABCDEFGHIJKLMNOPQRSTUVWXYZ", {{20, 20 + i * 30}, Anchor::TopLeft},
                         {.size = 60.0f + float(i), .color = {1, 1, 1, 0.3f}});
         }
+        if (frame_ > 40) gallery(ui);
         ui.image({}, {Anchor::Right, {-60, 0}}, {90, 60},
                  {.color = {0.9f, 0.3f, 0.1f, 1}, .rotation = float(frame_) * 0.05f, .radius = 12});
         ui.box({Anchor::Left, {40, 0}}, {90, 60}, {.border = 6});

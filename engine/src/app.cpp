@@ -186,7 +186,7 @@ SDL_AppResult init(void** state, int argc, char** argv) {
 #else
         app->engine->input.touch = app->options.touch;
 #endif
-        begin_ui(*app->engine, app->window); // so that init can already measure text
+        begin_ui(*app->engine, app->window, 0); // so that init can already measure text
         app->game->init(*app->engine);
         if (!Internal::of(*app->engine).next) throw std::logic_error("Game::init must go_to() the first scene");
         Internal::change_scene(*app->engine);
@@ -204,11 +204,11 @@ SDL_AppResult iterate(void* state) {
         }
 
         if (app.shader_watch.poll()) app.renderer->reload_shaders();
-        begin_ui(*app.engine, app.window);
         const uint64_t now = SDL_GetTicksNS();
         // The cap stops a long stall from being replayed as a burst of updates.
         const double elapsed = std::min(double(now - app.last_ns) * 1e-9, 0.25);
         app.last_ns = now;
+        begin_ui(*app.engine, app.window, app.options.frames ? Scene::dt : float(elapsed));
 
         float alpha = 0;
         if (app.options.frames) {

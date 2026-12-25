@@ -33,6 +33,7 @@ private:
     };
     struct Batch {
         VkDescriptorSet texture;
+        VkRect2D clip;
         uint32_t first, count;
     };
     void create_image();

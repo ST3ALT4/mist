@@ -4,6 +4,7 @@
 #include "log.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -68,10 +69,44 @@ static_assert(kKeys[size_t(Key::Space)] == SDL_SCANCODE_SPACE && kKeys[size_t(Ke
               kKeys[size_t(Key::F12)] == SDL_SCANCODE_F12 && kKeys[size_t(Key::Up)] == SDL_SCANCODE_UP &&
               kKeys[size_t(Key::RightAlt)] == SDL_SCANCODE_RALT);
 
+// What a key does in menus.
+// True if the key was for a menu, and not for the game.
+bool navigate(Pointers& pointers, const SDL_KeyboardEvent& e) {
+    switch (e.scancode) {
+    case SDL_SCANCODE_UP: case SDL_SCANCODE_W: pointers.go({0, -1}); return false;
+    case SDL_SCANCODE_DOWN: case SDL_SCANCODE_S: pointers.go({0, 1}); return false;
+    case SDL_SCANCODE_LEFT: case SDL_SCANCODE_A: pointers.go({-1, 0}); return false;
+    case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_D: pointers.go({1, 0}); return false;
+    case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE:
+        return !e.repeat && pointers.confirm();
+    default: return false;
+    }
+}
+
+// The direction that gamepads hold, for menus: one of four, or none.
+vec2 held_direction(const Internal::InputState& state) {
+    auto held = [&](Pad p) {
+        const auto& b = state.pad[size_t(p)];
+        return float(b.down || b.pressed);
+    };
+    vec2 d(held(Pad::Right) - held(Pad::Left), held(Pad::Down) - held(Pad::Up));
+    if (d == vec2(0)) {
+        d = state.pad_stick(Pad::LeftStick) * vec2(1, -1);
+        if (glm::length(d) < 0.5f) return vec2(0);
+    }
+    if (std::abs(d.x) > std::abs(d.y)) return {d.x > 0 ? 1 : -1, 0};
+    return {0, d.y > 0 ? 1 : -1};
+}
+
 void key(Engine& engine, const SDL_KeyboardEvent& e) {
+    const bool taken = e.down && navigate(Internal::of(engine.ui).pointers, e);
     if (e.repeat) return;
     const auto found = std::find(std::begin(kKeys), std::end(kKeys), e.scancode);
-    if (found != std::end(kKeys)) Internal::of(engine.input).keys[size_t(found - std::begin(kKeys))].set(e.down);
+    if (found != std::end(kKeys)) {
+        auto& button = Internal::of(engine.input).keys[size_t(found - std::begin(kKeys))];
+        button.set(e.down);
+        if (taken) button.take();
+    }
     // A phone's back button is no sign of a keyboard.
     if (e.down && e.scancode != SDL_SCANCODE_AC_BACK) Internal::of(engine.ui).pointers.use_keyboard(engine.input);
 }
@@ -133,7 +168,14 @@ void gamepad(Engine& engine, const SDL_Event& e) {
         if (const std::optional<Pad> button = pad_button(e.gbutton.button))
             used = state.set_pad_button(e.gbutton.which, *button, e.gbutton.down);
     }
-    if (used) Internal::of(engine.ui).pointers.use_keyboard(engine.input);
+    if (!used) return;
+    Pointers& pointers = Internal::of(engine.ui).pointers;
+    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH &&
+        pointers.confirm())
+        state.pad[size_t(Pad::South)].take();
+    // Directions wait for the next frame, see begin_ui; the first may only show what is selected.
+    if (held_direction(state) == vec2(0)) pointers.use_keyboard(engine.input);
+    else pointers.hide_on_screen(engine.input);
 }
 
 } // namespace
@@ -172,6 +214,9 @@ void handle_input(Engine& engine, SDL_Window* window, const SDL_Event& e) {
                              engine.input);
         else ui.pointers.up(0, engine.input);
         break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        ui.pointers.wheel((e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.0f : 1.0f) * e.wheel.y * 60);
+        break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         ui.pointers.mouse_left(engine.input);
         break;
@@ -197,7 +242,7 @@ void end_update(Engine& engine) {
     Pointers::end_update(engine.input);
 }
 
-void begin_ui(Engine& engine, SDL_Window* window) {
+void begin_ui(Engine& engine, SDL_Window* window, float seconds) {
     int width = 1, height = 1, pixel_width = 1, pixel_height = 1;
     SDL_GetWindowSize(window, &width, &height);
     SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
@@ -206,7 +251,9 @@ void begin_ui(Engine& engine, SDL_Window* window) {
     SDL_Rect safe{0, 0, width, height};
     SDL_GetWindowSafeArea(window, &safe);
     const Rect safe_pixels{vec2(safe.x, safe.y) * density, vec2(safe.x + safe.w, safe.y + safe.h) * density};
-    Internal::of(engine.ui).begin_frame(pixels, safe_pixels, engine.ui.scale);
+    auto& ui = Internal::of(engine.ui);
+    ui.begin_frame(pixels, safe_pixels, engine.ui.scale, seconds);
+    ui.pointers.hold(held_direction(Internal::of(engine.input)), seconds);
 }
 
 } // namespace mist

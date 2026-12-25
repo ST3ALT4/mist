@@ -63,6 +63,9 @@ struct Fonts::Face {
 Fonts::Fonts() = default;
 Fonts::~Fonts() = default;
 
+// The default handle, 0, is the first font.
+Fonts::Face& Fonts::find(uint32_t font) const { return *faces_.at(std::max(font, 1u) - 1); }
+
 Font Fonts::load(std::vector<uint8_t> file, const std::string& name) {
     auto face = std::make_unique<Face>();
     face->file = std::move(file);
@@ -75,14 +78,12 @@ Font Fonts::load(std::vector<uint8_t> file, const std::string& name) {
     face->ascent = float(ascent) * face->unit;
     face->line_height = float(ascent - descent + gap) * face->unit;
     faces_.push_back(std::move(face));
-    return Font{uint32_t(faces_.size() - 1)};
+    return Font{uint32_t(faces_.size())}; // 0 is the default handle
 }
 
 TextLayout Fonts::layout(std::string_view text, const TextStyle& style) {
-    if (style.font.id >= faces_.size())
-        throw std::runtime_error(faces_.empty() ? "text needs a font: call Engine::load_font first"
-                                                : "invalid font handle");
-    Face& face = *faces_[style.font.id];
+    if (faces_.empty()) throw std::runtime_error("text needs a font: call Engine::load_font first");
+    Face& face = find(style.font.id);
     const float wrap = style.wrap > 0 && style.size > 0 ? style.wrap / style.size : 0; // from here on the size is 1
 
     struct Line {
@@ -158,7 +159,7 @@ TextLayout Fonts::layout(std::string_view text, const TextStyle& style) {
 }
 
 GlyphBitmap Fonts::draw(const GlyphKey& key) const {
-    const Face& face = *faces_.at(key.font);
+    const Face& face = find(key.font);
     const float scale = face.unit * float(key.size) / 4;
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
     stbtt_GetGlyphBitmapBox(&face.info, key.index, scale, scale, &x0, &y0, &x1, &y1);

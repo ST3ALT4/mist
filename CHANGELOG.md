@@ -33,6 +33,12 @@ Games are now made of scenes. To upgrade:
 - `world.teleport(e, position)` replaces changing a `Transform` and removing `Previous`.
   `world.drawn_at(e, alpha)` is short for `interpolated(world, e, alpha).position`.
 - `Character::walk(velocity)` sets `x` and `z`.
+- The size of a button is part of its style: `ui.button("Play", place, {.size = {260, 80}})`.
+- `ui.row`, `column` and `scroll` place what is in them, and keys and gamepads work there. New:
+  `toggle`, `slider`, `progress` and `space`.
+- A menu takes the keys that press something in it: they do not reach the game as well.
+- `ui.theme` has the font, colours and sizes used where a style names none. `TextStyle{}` no longer
+  holds a size and colour of its own, but stands for the theme's.
 - What only the engine should call, such as `Audio::step` and `Collision::step`, is private.
 
 ## 0.1.0

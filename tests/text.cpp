@@ -29,14 +29,14 @@ Fonts& fonts() {
     return fonts;
 }
 
-vec2 size(std::string_view text, const TextStyle& style = {}) { return fonts().layout(text, style).size; }
-int lines(std::string_view text, const TextStyle& style = {}) {
+vec2 size(std::string_view text, const TextStyle& style = {.size = 28}) { return fonts().layout(text, style).size; }
+int lines(std::string_view text, const TextStyle& style = {.size = 28}) {
     return int(std::lround(size(text, style).y / size("", style).y));
 }
 
 GlyphKey key(char c, int pixels) {
     const char text[] = {c, 0};
-    return {.index = fonts().layout(text, {}).glyphs.at(0).index, .size = pixels * 4};
+    return {.index = fonts().layout(text, {.size = 28}).glyphs.at(0).index, .size = pixels * 4};
 }
 
 } // namespace
@@ -59,7 +59,7 @@ TEST(bad_utf8_gives_replacements_and_ends) {
     for (int a = 0; a < 256; ++a) {
         for (int b = 0; b < 256; ++b) {
             const char bytes[] = {char(a), char(b), char(a ^ b)};
-            fonts().layout({bytes, 3}, {.wrap = 20});
+            fonts().layout({bytes, 3}, {.size = 28, .wrap = 20});
         }
     }
 }
@@ -76,16 +76,16 @@ TEST(text_measures_as_the_sum_of_its_parts) {
 }
 
 TEST(finds_accents_greek_and_cyrillic) {
-    const int missing = fonts().layout("\U000E0FFF", {}).glyphs.at(0).index;
-    const TextLayout text = fonts().layout("éøßΩλЖя", {});
+    const int missing = fonts().layout("\U000E0FFF", {.size = 28}).glyphs.at(0).index;
+    const TextLayout text = fonts().layout("éøßΩλЖя", {.size = 28});
     CHECK(text.glyphs.size() == 7);
     for (const TextLayout::Glyph& g : text.glyphs) CHECK(g.index != missing && g.index != 0);
-    CHECK(fonts().layout("a\u200B\r\x01 b", {}).glyphs.size() == 2); // nothing to see
+    CHECK(fonts().layout("a\u200B\r\x01 b", {.size = 28}).glyphs.size() == 2); // nothing to see
 }
 
 TEST(aligns_lines_with_each_other) {
     for (const Align align : {Align::Left, Align::Center, Align::Right}) {
-        const TextLayout text = fonts().layout("nnnn\nnn", {.align = align});
+        const TextLayout text = fonts().layout("nnnn\nnn", {.size = 28, .align = align});
         const float n = size("n").x;
         CHECK(near(text.glyphs.at(0).position.x, 0));
         CHECK(near(text.glyphs.at(4).position.x, n * float(align)));
@@ -96,33 +96,33 @@ TEST(aligns_lines_with_each_other) {
 TEST(wraps_between_words) {
     const float n = size("n").x, space = size(" ").x;
     const float two = n * 4 + space; // "nn nn"
-    CHECK(lines("nn nn nn", {.wrap = two + 1}) == 2);
-    CHECK(near(size("nn nn nn", {.wrap = two + 1}).x, two)); // the space at the end does not count
-    CHECK(lines("nn nn", {.wrap = two}) == 1);               // just fits
-    CHECK(lines("nn nn", {.wrap = two - 1}) == 2);
-    CHECK(lines("nn    nn", {.wrap = n * 3}) == 2);
-    CHECK(near(size("nn    nn", {.wrap = n * 3}).x, n * 2));
-    CHECK(lines("nn\nnn nn", {.wrap = two + 1}) == 2);
-    const TextLayout text = fonts().layout("nn nn", {.wrap = n * 3});
+    CHECK(lines("nn nn nn", {.size = 28, .wrap = two + 1}) == 2);
+    CHECK(near(size("nn nn nn", {.size = 28, .wrap = two + 1}).x, two)); // the space at the end does not count
+    CHECK(lines("nn nn", {.size = 28, .wrap = two}) == 1);               // just fits
+    CHECK(lines("nn nn", {.size = 28, .wrap = two - 1}) == 2);
+    CHECK(lines("nn    nn", {.size = 28, .wrap = n * 3}) == 2);
+    CHECK(near(size("nn    nn", {.size = 28, .wrap = n * 3}).x, n * 2));
+    CHECK(lines("nn\nnn nn", {.size = 28, .wrap = two + 1}) == 2);
+    const TextLayout text = fonts().layout("nn nn", {.size = 28, .wrap = n * 3});
     CHECK(near(text.glyphs.at(2).position.x, 0) && near(text.glyphs.at(3).position.x, n));
 }
 
 TEST(breaks_words_that_are_too_long) {
     const float n = size("n").x;
-    CHECK(lines("nnnnn", {.wrap = n * 2.5f}) == 3);
-    CHECK(lines("n nnnnn", {.wrap = n * 2.5f}) == 4);
-    CHECK(lines("nnn", {.wrap = 0.01f}) == 3); // one a line, and it ends
-    CHECK(size("nnnnn", {.wrap = n * 2.5f}).x <= n * 2.5f);
+    CHECK(lines("nnnnn", {.size = 28, .wrap = n * 2.5f}) == 3);
+    CHECK(lines("n nnnnn", {.size = 28, .wrap = n * 2.5f}) == 4);
+    CHECK(lines("nnn", {.size = 28, .wrap = 0.01f}) == 3); // one a line, and it ends
+    CHECK(size("nnnnn", {.size = 28, .wrap = n * 2.5f}).x <= n * 2.5f);
 }
 
 TEST(wrapped_text_fits_whatever_the_width) {
     const std::string_view text = "The quick  brown fox, jumps over;  the AVAVA lazy dog again and again.";
-    const size_t all = fonts().layout(text, {}).glyphs.size();
+    const size_t all = fonts().layout(text, {.size = 28}).glyphs.size();
     for (float wrap = 40; wrap < 700; wrap += 7.3f) {
-        const TextLayout out = fonts().layout(text, {.wrap = wrap});
+        const TextLayout out = fonts().layout(text, {.size = 28, .wrap = wrap});
         CHECK(out.size.x <= wrap + 0.1f && out.glyphs.size() == all);
         for (const TextLayout::Glyph& g : out.glyphs) CHECK(g.position.x >= -0.01f && g.position.x < out.size.x);
-        CHECK(lines(text, {.wrap = out.size.x}) == lines(text, {.wrap = wrap})); // its own width is enough
+        CHECK(lines(text, {.size = 28, .wrap = out.size.x}) == lines(text, {.size = 28, .wrap = wrap})); // its own width is enough
     }
 }
 

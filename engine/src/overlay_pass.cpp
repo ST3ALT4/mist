@@ -11,6 +11,13 @@
 
 namespace mist {
 
+static VkRect2D clip_rect(const Rect& clip, VkExtent2D target) {
+    const vec2 size(target.width, target.height);
+    const glm::ivec2 min(glm::round(glm::clamp(clip.min, vec2(0), size)));
+    const glm::ivec2 max(glm::round(glm::clamp(clip.max, vec2(0), size)));
+    return {{min.x, min.y}, {uint32_t(std::max(max.x - min.x, 0)), uint32_t(std::max(max.y - min.y, 0))}};
+}
+
 OverlayPass::OverlayPass(Gpu& gpu, Textures& textures) : gpu_(gpu), textures_(textures) {
     layout_ = create_pipeline_layout(gpu_, {textures_.layout()}, VK_SHADER_STAGE_VERTEX_BIT, sizeof(vec2));
 
@@ -122,7 +129,11 @@ void OverlayPass::prepare(std::span<const OverlayItem> items, const Fonts& fonts
             instance.shape = {std::clamp(item.radius, 0.0f, std::max(smaller, 0.0f)), item.border};
         }
         if (!(instance.half_size.x > 0 && instance.half_size.y > 0)) continue;
-        if (batches_.empty() || batches_.back().texture != texture) batches_.push_back({texture, count, 0});
+        const VkRect2D clip = clip_rect(item.clip, target);
+        if (!clip.extent.width || !clip.extent.height) continue;
+        if (batches_.empty() || batches_.back().texture != texture ||
+            std::memcmp(&batches_.back().clip, &clip, sizeof clip) != 0)
+            batches_.push_back({texture, clip, count, 0});
         ++batches_.back().count;
         out[count++] = instance;
     }
@@ -166,6 +177,7 @@ void OverlayPass::draw(VkCommandBuffer cmd, int frame, bool with_depth) const {
     vkCmdBindVertexBuffers(cmd, 0, 1, &instances_[frame].handle, &offset);
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(to_clip_), &to_clip_);
     for (const Batch& b : batches_) {
+        vkCmdSetScissor(cmd, 0, 1, &b.clip);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &b.texture, 0, nullptr);
         vkCmdDraw(cmd, 4, b.count, 0, b.first);
     }

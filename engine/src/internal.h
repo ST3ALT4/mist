@@ -28,6 +28,7 @@ struct Engine::Impl {
 
 struct Internal {
     using InputState = Input::Impl;
+    using UiState = Ui::Impl;
 
     static Engine::Impl& of(Engine& engine) { return *engine.impl_; }
     static Input::Impl& of(Input& input) { return *input.impl_; }

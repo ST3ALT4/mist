@@ -68,20 +68,19 @@ class Diorama : public Scene {
         Ui& ui = engine.ui;
         engine.input.enable("walking", !paused_); // hides the touch controls behind the menu
         if (!paused_) {
-            if (ui.button("Menu", {Anchor::TopRight, {-20, 20}}, {120, 60}, {.text = {.size = 26}}))
+            if (ui.button("Menu", {Anchor::TopRight, {-20, 20}}, {.size = {120, 60}, .text = {.size = 26}}))
                 paused_ = true;
             return;
         }
         ui.box({vec2(0), Anchor::TopLeft}, ui.size(), {.color = {0, 0, 0, 0.5f}, .radius = 0});
-        ui.text("Paused", {Anchor::Center, {0, -190}}, {.size = 60});
-        const vec2 size(340, 80);
-        if (ui.button("Continue", {Anchor::Center, {0, -80}}, size)) paused_ = false;
-        if (ui.button(day_ ? "Make it dusk" : "Make it day", {Anchor::Center, {0, 20}}, size)) {
-            day_ = !day_;
-            set_time(engine);
-        }
-        if (ui.button(std::string("Look: ") + looks_[look_].name, {Anchor::Center, {0, 120}}, size)) next_look();
-        if (ui.button("Quit", {Anchor::Center, {0, 220}}, size)) engine.quit();
+        ui.column(Anchor::Center, {.gap = 20}, [&] {
+            ui.text("Paused", {.size = 60});
+            if (ui.button("Continue")) paused_ = false;
+            if (ui.toggle("Daylight", day_)) set_time(engine);
+            if (ui.button(std::string("Look: ") + looks_[look_].name)) next_look();
+            ui.slider("Volume", engine.audio.master_volume);
+            if (ui.button("Quit")) engine.quit();
+        });
     }
 
     // A white spot that fades out, generated rather than loaded.

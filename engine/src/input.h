@@ -16,6 +16,7 @@ void begin_update(Engine& engine);
 void end_update(Engine& engine);
 
 // Before each frame: takes in the window's size and safe area.
-void begin_ui(Engine& engine, SDL_Window* window);
+// `seconds` have passed since the last one.
+void begin_ui(Engine& engine, SDL_Window* window, float seconds);
 
 } // namespace mist

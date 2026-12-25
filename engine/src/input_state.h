@@ -20,6 +20,8 @@ struct Input::Impl {
             released = released || (!on && down);
             down = on;
         }
+        // The game does not hear of this press, nor of its end.
+        void take() { down = pressed = false; }
     };
     struct Gamepad {
         std::array<bool, kPadButtons> down{};

@@ -3,6 +3,8 @@
 
 #include "text.h"
 
+#include <mist/ui.h>
+
 namespace mist {
 
 struct OverlayItem {
@@ -16,6 +18,7 @@ struct OverlayItem {
     float radius = 0;
     float border = 0; // above 0: only a frame of this width
     Texture texture{};
+    Rect clip{vec2(-1e9f), vec2(1e9f)}; // nothing is drawn outside
     bool is_glyph = false;
     GlyphKey glyph{};
 };

@@ -50,12 +50,13 @@ public:
     Font load(std::vector<uint8_t> file, const std::string& name);
     bool empty() const { return faces_.empty(); }
 
-    // In the units of style.size.
+    // In the units of style.size, which must be set.
     TextLayout layout(std::string_view text, const TextStyle& style);
     GlyphBitmap draw(const GlyphKey& key) const;
 
 private:
     struct Face;
+    Face& find(uint32_t font) const;
     std::vector<std::unique_ptr<Face>> faces_;
 };
 

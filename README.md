@@ -101,6 +101,7 @@ A game is made of scenes, such as a menu and levels. Each is a class with its ow
 
     MIST_GAME(MyGame)
 
+
 `engine.go_to<Level>(session_, 2)` works from anywhere, and gives its arguments to the scene's
 constructor. The change happens before the next update, so whatever is running is finished first.
 The old scene is destroyed before the new one's `init`.
@@ -333,20 +334,45 @@ background. Without a usable device the game runs on in silence.
 
 ## Text and UI
 
-`engine.ui` draws text, images, boxes and buttons over the scene. Nothing is kept from frame
-to frame: call it for all that should be seen in every `Scene::draw`, after setting the camera.
+`engine.ui` draws text, images, boxes and buttons over the scene. You keep nothing of it
+from frame to frame: call it for all that should be seen in every `Scene::draw`, after setting
+the camera.
 
     engine.load_font("DejaVuSans.ttf");            // in init; the first font is the default
 
     Ui& ui = engine.ui;                            // in draw
     ui.text("Score " + std::to_string(score), {Anchor::TopLeft, {20, 20}}, {.size = 34, .outline = 2.5f});
-    if (ui.button("Play again", {Anchor::Center, {0, 60}}, {260, 80})) restart();
+    if (ui.button("Play again", {Anchor::Center, {0, 60}})) restart();
     if (auto at = engine.to_ui(head)) ui.text("Bob", {*at, Anchor::Bottom}); // a name tag
 
 Sizes are in UI units: the screen is 720 of them high on every device, and more in windows
 narrower than 4:3. `ui.scale` makes everything larger. An `Anchor` pins things to the nine
 points of the safe area, which leaves out the camera cutout and the strips where Android
 takes swipes; the scene still fills the whole screen. Colours are linear, as everywhere.
+
+Rows and columns find the places by themselves, and can be inside each other:
+
+    ui.column(Anchor::Center, {.gap = 16, .panel = true}, [&] {
+        ui.text("Paused", {.size = 44});
+        if (ui.button("Continue")) paused = false;
+        ui.slider("Music", engine.audio.music_volume);       // from 0 to 1, or {.min, .max, .step}
+        ui.toggle("Shadows", shadows);                       // these change the value themselves
+        ui.row({.gap = 8}, [&] { ... });
+    });
+
+So everything is drawn in one of two ways: with a `Place`, on its own, or without one, in a row or
+column. There are also `image`, `progress` (a health bar), `space`, and `scroll`, a column that
+shows a part of itself and is moved by dragging or the mouse wheel. The function given to them
+runs once, at once.
+
+What is in rows and columns can be reached without touch or mouse: arrow keys, WASD and gamepads
+select, Enter, Space and `Pad::South` press, left and right move a slider. A key that presses
+something in a menu does not reach the game. Buttons with a `Place` of their own are left out, so a
+"Menu" button shown during play does not get in the way of walking; `{.keys = false}` does the same
+for a whole row or column.
+
+`engine.ui.theme` holds the font, colours and sizes of everything that does not name its own. Set it
+in `Game::init` for the whole game.
 
 Text is UTF-8. Letters are drawn when first needed, at the exact size in pixels they are shown
 at, so they stay sharp in any window. Latin, Greek and Cyrillic work with a font that has them;
@@ -375,12 +401,12 @@ rather than from `update`, which may run several times or not at all.
 | `engine/include/mist/audio.h` | sounds and music |
 | `engine/include/mist/model.h`, `light.h` | models, the sun and point lights |
 | `engine/include/mist/style.h` | how the scene is drawn: shaders, effects and their settings |
-| `engine/include/mist/ui.h`, `font.h` | text, images and buttons on the screen |
+| `engine/include/mist/ui.h`, `font.h` | text, buttons, menus and their looks |
 | `engine/include/mist/input.h`, `pointer.h` | keys, gamepads and named actions; fingers, the mouse and the touch controls |
 | `engine/src/app.cpp`, `scene.cpp` | loop, lifecycle; changing scenes |
 | `engine/src/library.cpp`, `slots.h` | loaded files and who needs them; handles |
 | `engine/src/internal.h` | what the engine can do with the public classes and games cannot |
-| `engine/src/input_state.cpp`, `pointers.cpp` | what is held and what it is called; who a press belongs to |
+| `engine/src/input_state.cpp`, `pointers.cpp` | what is held and what it is called; who a press belongs to, and what keys select |
 | `engine/src/input.cpp`, `window.cpp`, `log.cpp` | the system's side of these, through SDL, which games never see |
 | `engine/src/attached.cpp` | keeps attached entities with their parents |
 | `engine/src/collision.cpp`, `shapes.cpp` | moving characters; the geometry of each shape |
@@ -390,7 +416,7 @@ rather than from `update`, which may run several times or not at all.
 | `engine/src/effect_pass.cpp`, `canvas.cpp` | effects, and the images they read |
 | `engine/src/style_shaders.cpp`, `settings.cpp` | loading the game's shaders; finding their settings |
 | `engine/src/shader_watch.cpp` | compiles shaders again when they change |
-| `engine/src/ui.cpp`, `overlay_pass.cpp` | what the UI consists of; drawing it |
+| `engine/src/ui.cpp`, `overlay_pass.cpp` | what the UI consists of, rows and columns; drawing it |
 | `engine/src/text.cpp`, `glyph_atlas.cpp` | fonts and layout; the image that holds the letters |
 | `engine/src/lighting.cpp`, `light_math.cpp` | light data and the shadow map; fitting it and picking lights |
 | `engine/src/audio.cpp`, `audio_output.cpp` | what plays and how loud; the device, or a file |
@@ -411,7 +437,6 @@ rather than from `update`, which may run several times or not at all.
 
 Works on Linux. The Windows code paths are untested. Android works on the one phone
 tried so far (Adreno 810, Android 17), without release signing. Sound is checked by
-measuring it, not yet by ear. Buttons need a finger or the mouse: keys and gamepads
-cannot reach them. No text input yet.
+measuring it, not yet by ear. No text input yet.
 Gamepads are tested with made-up events only, not yet with a real one.
 Game shaders cannot move vertices, use textures of their own or differ between objects yet.

@@ -87,8 +87,9 @@ float4 vs_shadow_opaque([[vk::location(0)]] float3 position) : SV_Position
     return mul(frame.shadow_view_proj, mul(push.model, float4(position, 1)));
 }
 
-// Does nothing, but must exist: drawing with only a vertex shader is allowed, yet
-// hangs the GPU with Mesa 26.3 on Intel Meteor Lake.
+// Does nothing, but keep it: without a fragment shader here the GPU hung repeatedly
+// on Intel Meteor Lake with Mesa 26.3, though Vulkan allows it. Probably a driver
+// bug; the cause was not proved.
 [shader("fragment")]
 void fs_shadow_opaque() {}
 

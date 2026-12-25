@@ -1,11 +1,12 @@
 // A small level to walk about in: walls, a ramp, steps, a low roof, a moving
-// platform and gems. Space (or a tap on the right half) jumps, Q and E turn the
+// platform and gems. Space (or the button on a phone) jumps, Q and E turn the
 // camera. Until the first input the hero walks round by itself.
 #include <mist/mist.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
 #include <vector>
 
 using namespace mist;
@@ -53,6 +54,7 @@ class Playground : public Game {
     Entity hero_;
     int view_ = 0;
     float time_ = 0;
+    int gems_ = 0;
     bool touring_ = true;
     size_t waypoint_ = 0;
 
@@ -97,6 +99,7 @@ public:
     void configure(Config& config) override { config.title = "Playground"; }
 
     void init(Engine& engine) override {
+        engine.load_font("DejaVuSans.ttf");
         stone_ = engine.load_texture("block.png");
         const Texture hero = engine.load_texture("hero.png"), items = engine.load_texture("items.png");
         for (int view = 0; view < 3; ++view) { // a row each: 2 frames of idling, 4 of walking, 1 of jumping
@@ -168,6 +171,7 @@ public:
             if (!world.has<Gem>(touch.trigger)) continue;
             const Transform at = world.get<Transform>(touch.trigger);
             world.destroy(touch.trigger);
+            ++gems_;
             world.create(at, Sparkle{}, Sprite{.size = {1, 1}, .lit = false}, Animation{.clip = &sparkle_});
         }
         world.each<Sparkle, const Animation>([&](Entity e, Sparkle&, const Animation& animation) {
@@ -212,6 +216,8 @@ public:
     void draw(Engine& engine, float alpha) override {
         const vec3 hero = interpolated(engine.world, hero_, alpha).position;
         engine.camera.target = hero + vec3(0, 0.8f, 0);
+        engine.ui.image(gem_.texture, {Anchor::TopLeft, {20, 16}}, {52, 52}, {.uv = gem_.frames[0]});
+        engine.ui.text(std::to_string(gems_), {Anchor::TopLeft, {80, 22}}, {.size = 34, .outline = 2.5f});
     }
 };
 

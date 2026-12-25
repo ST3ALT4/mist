@@ -1,5 +1,5 @@
 // A small 3D scene at dusk with a sprite walking in it. Space jumps, Q and E turn the
-// camera, N switches between dusk and day.
+// camera, N switches between dusk and day, Escape opens a menu.
 #include <mist/mist.h>
 
 #include <algorithm>
@@ -16,6 +16,7 @@ class Diorama : public Game {
     Entity hero_;
     Entity lamp_;
     bool day_ = false;
+    bool paused_ = false;
     float yaw_ = 0, previous_yaw_ = 0;
 
     void set_time(Engine& engine) {
@@ -26,6 +27,24 @@ class Diorama : public Game {
                                 .ambient = {0.13f, 0.15f, 0.26f}};
         engine.world.get<PointLight>(lamp_).color = day_ ? vec3(0) : vec3(1.3f, 0.8f, 0.35f);
         engine.world.get<Sprite>(lamp_).color.a = day_ ? 0.0f : 1.0f;
+    }
+
+    void draw_menu(Engine& engine) {
+        Ui& ui = engine.ui;
+        engine.controls.stick = engine.controls.action = !paused_;
+        if (!paused_) {
+            if (ui.button("Menu", {Anchor::TopRight, {-20, 20}}, {120, 60}, {.text = {.size = 26}})) paused_ = true;
+            return;
+        }
+        ui.box({vec2(0), Anchor::TopLeft}, ui.size(), {.color = {0, 0, 0, 0.5f}, .radius = 0});
+        ui.text("Paused", {Anchor::Center, {0, -190}}, {.size = 60});
+        const vec2 size(340, 80);
+        if (ui.button("Continue", {Anchor::Center, {0, -80}}, size)) paused_ = false;
+        if (ui.button(day_ ? "Make it dusk" : "Make it day", {Anchor::Center, {0, 20}}, size)) {
+            day_ = !day_;
+            set_time(engine);
+        }
+        if (ui.button("Quit", {Anchor::Center, {0, 120}}, size)) engine.quit();
     }
 
     // A white spot that fades out, generated rather than loaded.
@@ -66,6 +85,8 @@ public:
     }
 
     void init(Engine& engine) override {
+        engine.load_font("DejaVuSans.ttf");
+        engine.controls.action_label = "Jump";
         World& world = engine.world;
         world.create(Transform{}, Mesh{.model = engine.load_model("diorama.glb")});
         add_colliders(world);
@@ -88,7 +109,8 @@ public:
     }
 
     void update(Engine& engine) override {
-        const Input& input = engine.input;
+        if (engine.input.pressed(SDL_SCANCODE_ESCAPE)) paused_ = !paused_;
+        const Input input = paused_ ? Input{} : engine.input; // nothing else moves here
         previous_yaw_ = yaw_;
         yaw_ += (float(input.down(SDL_SCANCODE_E)) - float(input.down(SDL_SCANCODE_Q))) * 1.5f * dt;
         if (input.pressed(SDL_SCANCODE_N)) {
@@ -111,12 +133,12 @@ public:
         }
         if (input.move.x != 0)
             engine.world.get<Sprite>(hero_).uv = input.move.x < 0 ? vec4(1, 0, 0, 1) : vec4(0, 0, 1, 1);
-        if (input.pressed(SDL_SCANCODE_ESCAPE)) engine.quit();
     }
 
     void draw(Engine& engine, float alpha) override {
         engine.camera.yaw = glm::mix(previous_yaw_, yaw_, alpha);
         engine.camera.target = interpolated(engine.world, hero_, alpha).position + vec3(0, 1, 0);
+        draw_menu(engine);
     }
 };
 

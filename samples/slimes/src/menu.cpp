@@ -15,6 +15,7 @@ void Menu::init(Engine&) {
 void Menu::update(Engine&) { time_ += dt; }
 
 void Menu::draw(Engine& engine, float alpha) {
+    engine.input.enable("walking", false); // no touch controls here; the level turns them on
     camera.yaw = (time_ + alpha * dt) * 0.1f;
 
     Ui& ui = engine.ui;

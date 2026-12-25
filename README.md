@@ -48,6 +48,45 @@ updates. Loops may create, destroy and change entities freely:
         if (h.points == 0) world.destroy(e);
     });
 
+## Animation
+
+A `Clip` lists frames of a sprite sheet; an `Animation` component plays one on the
+entity's `Sprite`. `play()` can be called on every update, since it does not restart
+the clip that is already playing. `finished()` tells when a clip that does not loop
+is over, and `facing_view()` picks the view for the direction a character faces:
+
+    Clip walk{.texture = sheet, .frames = grid_frames(8, 4, 0, 6), .fps = 10};
+    world.get<Animation>(hero).play(walk);
+
+Clips are not copied, so keep them where they are, for example in the game class.
+
+## Collision
+
+A `Collider` (box or upright capsule) makes an entity solid; a tilted box is a ramp.
+A `Character` walks, jumps, climbs steps, slides along walls and rides moving boxes:
+
+    world.create(Transform{}, Collider{.size = {24, 1, 16}, .offset = {0, -0.5f, 0}});
+    Entity hero = world.create(Transform{}, Sprite{}, Character{}, Collider::capsule(0.6f, 1.5f));
+
+    Character& c = world.get<Character>(hero); // in Game::update
+    c.velocity.x = input.move.x * 4;
+    c.velocity.z = -input.move.y * 4;
+    if (input.action && c.grounded) c.velocity.y = 7;
+
+`engine.collision` has `raycast()`, `overlap()` and `touches()`, the list of what is
+inside colliders marked `trigger`. Each update runs in this order, so what the game
+sets takes effect at once and what it reads is the outcome of the update before:
+
+1. `Game::update`
+2. characters move, one after the other
+3. touches are found
+4. animations set their sprites
+
+It is not a physics simulation: nothing but characters moves by itself, and characters
+do not push things. Triggers look at where things are after each update, so something
+fast can pass through a small one unnoticed. A moving box pushes characters out of its
+way, but one that moves further in an update than it is thick can pass them by.
+
 ## Tests
 
     cmake -S tests -B build/tests -G Ninja && cmake --build build/tests
@@ -60,7 +99,10 @@ updates. Loops may create, destroy and change entities freely:
 | `engine/include/eng/eng.h` | the public API: start reading here |
 | `engine/include/eng/ecs.h` | entities and components (`World`) |
 | `engine/include/eng/components.h` | components the engine understands |
+| `engine/include/eng/animation.h` | sprite sheet animation |
+| `engine/include/eng/collision.h` | colliders, characters, triggers and queries |
 | `engine/src/app.cpp` | loop, input, lifecycle |
+| `engine/src/collision.cpp`, `shapes.cpp` | moving characters; the geometry of each shape |
 | `engine/src/renderer.cpp` | puts a frame together from the passes |
 | `engine/src/sprite_pass.cpp` | draws sprites |
 | `engine/src/gpu.cpp`, `swapchain.cpp`, `textures.cpp` | Vulkan device, window images, textures |
@@ -69,10 +111,11 @@ updates. Loops may create, destroy and change entities freely:
 | `tools/cli/` | the `eng` command |
 | `templates/game/` | what `eng new` copies |
 | `samples/meadow/` | example game |
-| `tests/` | unit tests, and a run of the sample checked by the Vulkan validation layers |
+| `samples/playground/` | example of animation and collision; `make_assets.py` draws its textures |
+| `tests/` | unit tests, a benchmark of collision, and runs of the samples checked by the Vulkan validation layers |
 
 ## Status
 
 Works on Linux. The Windows code paths are untested. Android has some groundwork
 (touch input, surface loss, shared-library target) but no packaging, and has never
-been built. No audio, text, animation, physics or custom game shaders yet.
+been built. No audio, text, collision with 3D models or custom game shaders yet.

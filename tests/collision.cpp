@@ -1,5 +1,6 @@
 #include <mist/collision.h>
 
+#include "level.h"
 #include "test.h"
 
 #include <algorithm>
@@ -9,57 +10,6 @@
 #include <string>
 
 using namespace mist;
-
-namespace {
-
-constexpr float dt = 1.0f / 60.0f;
-constexpr float kInf = std::numeric_limits<float>::infinity();
-constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
-
-quat tilt(float degrees) { return glm::angleAxis(glm::radians(degrees), vec3(0, 0, 1)); } // +X end goes up
-quat turn(float degrees) { return glm::angleAxis(glm::radians(degrees), vec3(0, 1, 0)); }
-
-struct Level {
-    World w;
-    Collision c{w};
-
-    // A box by its corners.
-    Entity box(vec3 min, vec3 max) {
-        return w.create(Transform{.position = (min + max) * 0.5f}, Collider{.size = max - min});
-    }
-    Entity floor() { return box({-100, -1, -100}, {100, 0, 100}); }
-    // A long ramp whose surface passes through `at`, rising towards +X.
-    Entity ramp(vec3 at, float degrees) {
-        return w.create(Transform{.position = at - tilt(degrees) * vec3(0, 0.5f, 0), .rotation = tilt(degrees)},
-                        Collider{.size = {40, 1, 40}});
-    }
-    Entity hero(vec3 feet, vec3 velocity = {}) {
-        return w.create(Transform{.position = feet}, Collider::capsule(0.6f, 1.6f), Character{.velocity = velocity});
-    }
-    // As the engine does it; `move` stands for Game::update.
-    void step(int count = 1, const std::function<void()>& move = {}) {
-        for (int i = 0; i < count; ++i) {
-            w.each<Transform>([&](Entity e, Transform& t) { w.add(e, Previous{t}); });
-            if (move) move();
-            c.step(dt);
-        }
-    }
-    vec3 at(Entity e) { return w.get<Transform>(e).position; }
-    Character& character(Entity e) { return w.get<Character>(e); }
-    // Deeper than 2 mm in something that should have blocked it.
-    bool inside(Entity e) {
-        Collider shape = w.get<Collider>(e);
-        shape.size = glm::max(glm::abs(shape.size) - 0.004f, 0.0f);
-        for (const Entity other : c.overlap(w.get<Transform>(e), shape, shape.mask))
-            if (other != e && !w.get<Collider>(other).trigger) return true;
-        return false;
-    }
-};
-
-bool near(float a, float b, float tolerance = 2e-3f) { return std::abs(a - b) <= tolerance; }
-bool near(vec3 a, vec3 b, float tolerance = 2e-3f) { return glm::distance(a, b) <= tolerance; }
-
-} // namespace
 
 TEST(rests_on_the_ground) {
     Level l;
@@ -152,13 +102,15 @@ TEST(slides_along_walls) {
     for (int i = 0; i < 20; ++i) l.box({2, 0, float(i)}, {3, 3, float(i + 1)}); // made of pieces
     const Entity e = l.hero({0, 0, 1}, {4, 0, 4});
     l.step(60);
+    const float start = l.at(e).z;
     bool smooth = true;
     for (int i = 0; i < 120; ++i) {
         const vec3 from = l.at(e);
         l.step();
-        smooth = smooth && near(l.at(e) - from, {0, 0, 4 * dt}, 5e-4f);
+        smooth = smooth && near(l.at(e) - from, {0, 0, 4 * dt}, 5e-3f); // a seam may cost a few millimetres
     }
     CHECK(smooth);
+    CHECK(near(l.at(e).z, start + 8, 0.03f));
     CHECK(near(l.at(e).x, 1.7f));
 }
 
@@ -771,7 +723,7 @@ private:
 
 TEST(never_inside_anything) {
     int bad = 0, grounded = 0;
-    for (unsigned seed = 1; seed <= 20; ++seed) {
+    for (unsigned seed = 1; seed <= (boxes_as_meshes ? 5u : 20u); ++seed) {
         Heap heap(seed);
         for (int i = 0; i < 300; ++i) {
             heap.run();
@@ -784,13 +736,13 @@ TEST(never_inside_anything) {
         }
     }
     CHECK(bad == 0);
-    CHECK(grounded > 20000);
+    CHECK(grounded > (boxes_as_meshes ? 5000 : 20000));
 }
 
 TEST(same_result_in_any_order_of_creation) {
     Heap a(5), b(5), c(5, true);
     bool repeatable = true, independent = true;
-    for (int i = 0; i < 600; ++i) {
+    for (int i = 0; i < (boxes_as_meshes ? 200 : 600); ++i) {
         a.run();
         b.run();
         c.run();
@@ -840,3 +792,36 @@ TEST(queries_match_brute_force) {
     CHECK(rays);
     CHECK(overlaps);
 }
+
+#define AS_MESHES(name)             \
+    TEST(name##_as_meshes) {        \
+        boxes_as_meshes = true;     \
+        test_##name();              \
+        boxes_as_meshes = false;    \
+    }
+AS_MESHES(rests_on_the_ground)
+AS_MESHES(rests_on_a_slope)
+AS_MESHES(walks_at_the_wanted_speed)
+AS_MESHES(jumps_and_lands)
+AS_MESHES(fast_movement_stops_at_thin_walls)
+AS_MESHES(slides_along_walls)
+AS_MESHES(inner_corners_hold_still)
+AS_MESHES(goes_round_outer_corners)
+AS_MESHES(slope_limit)
+AS_MESHES(slides_down_steep_ground)
+AS_MESHES(jumping_does_not_climb_steep_ground)
+AS_MESHES(walks_down_slopes)
+AS_MESHES(step_limit)
+AS_MESHES(stairs_both_ways)
+AS_MESHES(stops_halfway_up_a_step)
+AS_MESHES(walks_off_ledges)
+AS_MESHES(ceilings)
+AS_MESHES(jumping_beside_a_wall)
+AS_MESHES(wedged_between_steep_slopes)
+AS_MESHES(rides_moving_boxes)
+AS_MESHES(pushed_by_moving_boxes)
+AS_MESHES(characters_block_by_layer)
+AS_MESHES(triggers_report_and_do_not_block)
+AS_MESHES(far_from_the_origin)
+AS_MESHES(never_inside_anything)
+AS_MESHES(same_result_in_any_order_of_creation)

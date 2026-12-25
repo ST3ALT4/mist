@@ -83,7 +83,7 @@ Clips are not copied, so keep them where they are, for example in the game class
 
 ## Collision
 
-A `Collider` (box or upright capsule) makes an entity solid; a tilted box is a ramp.
+A `Collider` (box, upright capsule or model) makes an entity solid; a tilted box is a ramp.
 A `Character` walks, jumps, climbs steps, slides along walls and rides moving boxes:
 
     world.create(Transform{}, Collider{.size = {24, 1, 16}, .offset = {0, -0.5f, 0}});
@@ -119,6 +119,26 @@ positions, normals, one set of texture coordinates, the base colour and its text
 opaque or masked materials. Textures always repeat; those whose sampler does not ask for
 linear filtering get hard pixels. Animated models are shown at rest. Files with skinning,
 morph targets, compression or see-through materials are refused with a message saying why.
+
+To make a model solid, give the entity a collider with its exact shape:
+
+    world.create(Transform{}, Mesh{.model = level}, Collider::mesh(level));
+
+All of it is solid, except as the names of the objects in Blender say:
+
+| Name ends in | Seen | Solid | For |
+| --- | --- | --- | --- |
+| `-nocol` | yes | no | grass, leaves, small decoration |
+| `-colonly` | no | yes | invisible walls, a plain ramp over detailed stairs |
+
+It also goes for the objects parented to that one, and Blender's `.001` after a copy's name
+does no harm. Everything else is solid, leaves and other cut-out textures included.
+
+Only the surface is solid, from both sides, so a model may have caves, arches and rooms. But
+whoever is put wholly inside a closed one stays there. Characters and triggers need a box or
+capsule. Size hardly matters: 100 characters on 12,800 triangles took 0.2 ms per update on a
+laptop. A level's own fine detail is better left out with `-nocol` all the same, since every
+small ledge is something to bump into.
 
 ## Light
 
@@ -220,6 +240,7 @@ and hide while a keyboard or mouse is used. `engine.controls` changes them or tu
 | `engine/src/app.cpp` | loop, lifecycle |
 | `engine/src/input.cpp`, `pointers.cpp` | keys, fingers and the mouse; who a press belongs to |
 | `engine/src/collision.cpp`, `shapes.cpp` | moving characters; the geometry of each shape |
+| `engine/src/triangles.cpp` | finds the triangles of a solid model near a place |
 | `engine/src/renderer.cpp` | puts a frame together from the passes |
 | `engine/src/sprite_pass.cpp`, `mesh_pass.cpp` | draw sprites and models |
 | `engine/src/ui.cpp`, `overlay_pass.cpp` | what the UI consists of; drawing it |
@@ -243,4 +264,4 @@ and hide while a keyboard or mouse is used. `engine.controls` changes them or tu
 Works on Linux. The Windows code paths are untested. Android works on the one phone
 tried so far (Adreno 810, Android 17), without release signing. Sound is checked by
 measuring it, not yet by ear. Buttons need a finger or the mouse: keys and gamepads
-cannot reach them. No text input, collision with 3D models or custom game shaders yet.
+cannot reach them. No text input or custom game shaders yet.

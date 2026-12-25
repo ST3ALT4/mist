@@ -154,3 +154,31 @@ TEST(gltf_explains_what_is_wrong) {
     CHECK(mentions(error(files(replaced(kTriangle, R"("name":"paint")", R"("name":"paint","alphaMode":"BLEND")"))),
                    "'paint' is see-through"));
 }
+
+TEST(gltf_names_say_what_is_solid) {
+    // The first node is the parent of the one with the mesh.
+    auto named = [](const std::string& parent, const std::string& child) {
+        std::string json = replaced(kTriangle, R"({"children")", R"({"name":")" + parent + R"(","children")");
+        return load(files(replaced(json, R"({"mesh":0,"scale")", R"({"name":")" + child + R"(","mesh":0,"scale")")),
+                    "a.gltf");
+    };
+    const ModelData both = named("house", "wall");
+    CHECK(both.solid == std::vector<vec3>({{10, 0, 0}, {12, 0, 0}, {10, 1, 0}}));
+    CHECK(both.parts.size() == 1);
+    for (const char* name : {"grass-nocol", "grass-nocol.001", "-nocol.12"}) {
+        CHECK(named("house", name).solid.empty());
+        CHECK(named(name, "blade").solid.empty()); // so is everything under it
+    }
+    for (const char* name : {"nocol", "grass-nocol-old", "grass-nocol.", "grass-nocol.a1", "grass.001"})
+        CHECK(named("house", name).solid.size() == 3);
+
+    // Nothing but a shape to collide with cannot be shown; beside something else it is left out.
+    const std::string hidden =
+        replaced(kTriangle, R"({"mesh":0,"scale")", R"({"name":"wall-colonly","mesh":0,"scale")");
+    CHECK(mentions(error(files(hidden)), "no meshes that can be seen"));
+    std::string beside = replaced(hidden, R"("nodes":[0])", R"("nodes":[0,2])");
+    beside = replaced(beside, R"("scale":[2,1,1]})", R"("scale":[2,1,1]}, {"name":"flag-nocol","mesh":0})");
+    const ModelData m = load(files(beside), "a.gltf");
+    CHECK(m.vertices.size() == 3 && m.vertices[0].position == vec3(0));
+    CHECK(m.solid.size() == 3 && m.solid[0] == vec3(10, 0, 0));
+}

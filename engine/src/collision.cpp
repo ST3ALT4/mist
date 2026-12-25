@@ -1,6 +1,7 @@
 #include <mist/collision.h>
 
 #include "shapes.h"
+#include "triangles.h"
 
 #include <algorithm>
 #include <array>
@@ -28,6 +29,11 @@ struct Body {
     bool trigger = false;
     Transform* transform = nullptr; // these two are for characters, and valid only during step()
     Character* character = nullptr;
+
+    // Of a mesh, whose triangles are `solid` one at a time; see for_each_solid.
+    const TriangleTree* mesh = nullptr;
+    vec3 origin{0};
+    glm::mat3 to_world{1}, to_mesh{1};
 };
 
 struct CellRange {
@@ -58,6 +64,29 @@ bool before(const Body& a, const Body& b) {
 }
 
 bool finite(vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+
+// Calls fn(const Solid&) for each convex part of `body` that may be in `box`: all of
+// it, or triangles of its mesh.
+template <class Fn>
+void for_each_solid(const Body& body, const Aabb& box, Fn&& fn) {
+    if (!body.mesh) return fn(body.solid);
+    const vec3 middle = body.to_mesh * ((box.min + box.max) * 0.5f - body.origin), half = (box.max - box.min) * 0.5f;
+    vec3 reach(0);
+    for (int i = 0; i < 3; ++i) reach += glm::abs(body.to_mesh[i]) * half[i];
+    body.mesh->near({middle - reach, middle + reach}, [&](const TriangleTree::Triangle& t) {
+        const vec3 ab = body.to_world * t.ab, ac = body.to_world * t.ac;
+        if (glm::cross(ab, ac) != vec3(0)) fn(triangle(body.origin + body.to_world * t.a, ab, ac));
+    });
+}
+
+std::optional<SurfaceHit> ray_hit(const Body& body, vec3 origin, vec3 unit_direction, float max_distance) {
+    if (!body.mesh) return ray_hit(body.solid, origin, unit_direction, max_distance);
+    const auto hit = body.mesh->ray(body.to_mesh * (origin - body.origin), body.to_mesh * unit_direction, max_distance);
+    if (!hit) return {};
+    const vec3 ab = body.to_world * hit->triangle->ab, ac = body.to_world * hit->triangle->ac;
+    const vec3 normal = glm::normalize(glm::cross(ab, ac));
+    return SurfaceHit{hit->distance, glm::dot(normal, unit_direction) > 0 ? -normal : normal};
+}
 
 CellRange cells(const Aabb& box) {
     auto cell = [](float v) { return int(std::floor(std::clamp(v / kCell, -kFarCell, kFarCell))); };
@@ -96,7 +125,13 @@ vec3 clip(vec3 wanted, const vec3* normals, int count) {
 } // namespace
 
 struct Collision::Impl {
+    struct SolidModel {
+        std::vector<vec3> corners; // until the tree is needed
+        std::unique_ptr<const TriangleTree> tree;
+    };
+
     World& world;
+    std::vector<SolidModel> models; // by the model's id
     std::vector<Body> bodies;     // everything but characters
     std::vector<Body> characters; // few and always moving, so they are not in the grid
     std::vector<Touch> touches, old_touches;
@@ -119,10 +154,15 @@ struct Collision::Impl {
         bodies.clear();
         characters.clear();
         world.each<Transform, Collider>([&](Entity e, Transform& t, Collider& c) {
-            Body body{e, place(t, c), {}, c.layer, c.mask, c.trigger};
-            body.box = bounds(body.solid);
             Character* character = world.try_get<Character>(e);
             if (character && c.shape != Shape::Capsule) throw std::logic_error("a Character needs a capsule Collider");
+            Body body{e, {}, {}, c.layer, c.mask, c.trigger};
+            if (c.shape == Shape::Mesh) {
+                if (!place_mesh(body, t, c)) return;
+            } else {
+                body.solid = place(t, c);
+                body.box = bounds(body.solid);
+            }
             if (!finite(body.box.min) || !finite(body.box.max)) return; // nowhere to put it
             if (character) {
                 body.transform = &t;
@@ -135,6 +175,38 @@ struct Collision::Impl {
         // The order in which characters move decides who gets past whom.
         std::sort(characters.begin(), characters.end(), before);
         build_grid();
+    }
+
+    // Models that never become solid cost no more than their corners.
+    const TriangleTree& tree_of(Model model) {
+        if (model.id >= models.size()) throw std::logic_error("a mesh Collider needs a model from Engine::load_model");
+        SolidModel& m = models[model.id];
+        if (!m.tree) {
+            m.tree = std::make_unique<TriangleTree>(m.corners);
+            m.corners = {};
+        }
+        return *m.tree;
+    }
+
+    // False if nothing of it is solid.
+    bool place_mesh(Body& body, const Transform& t, const Collider& c) {
+        if (c.trigger) throw std::logic_error("a trigger cannot be a mesh, use a box or capsule");
+        const TriangleTree& tree = tree_of(c.model);
+        const vec3 least = glm::abs(t.scale);
+        if (tree.empty() || !(std::min({least.x, least.y, least.z}) > 1e-6f)) return false;
+        const glm::mat3 rotation = glm::mat3_cast(glm::normalize(t.rotation));
+        body.mesh = &tree;
+        body.origin = t.position + rotation * (c.offset * t.scale);
+        for (int i = 0; i < 3; ++i) {
+            body.to_world[i] = rotation[i] * t.scale[i];
+            for (int j = 0; j < 3; ++j) body.to_mesh[j][i] = rotation[i][j] / t.scale[i];
+        }
+        const Aabb& box = tree.bounds();
+        const vec3 middle = body.origin + body.to_world * ((box.min + box.max) * 0.5f);
+        vec3 reach(0);
+        for (int i = 0; i < 3; ++i) reach += glm::abs(body.to_world[i]) * ((box.max - box.min)[i] * 0.5f);
+        body.box = {middle - reach, middle + reach};
+        return true;
     }
 
     void build_grid() {
@@ -219,26 +291,28 @@ struct Collision::Impl {
         float first = 1;
         near(box, [&](const Body& body) {
             if (!blocks(body, me) || body.entity == ignore) return;
-            Solid moving = me.solid;
-            float time = 0;
-            Contact c{};
-            for (int i = 0; i < 32; ++i) {
-                moving.center = me.solid.center + way * time;
-                c = contact(body.solid, moving);
-                const float approach = -glm::dot(way, c.normal);
-                // Head on, stop at a small gap. At a shallow angle use that gap up first: sliding along
-                // a wall or floor made of several boxes would otherwise catch on every seam.
-                const bool shallow = approach < 0.1f * length;
-                if (c.distance <= (shallow ? kTouch * 0.1f : kTouch)) {
-                    if (approach <= kGraze * length) return;
-                    break;
+            for_each_solid(body, box, [&](const Solid& solid) {
+                Solid moving = me.solid;
+                float time = 0;
+                Contact c{};
+                for (int i = 0; i < 32; ++i) {
+                    moving.center = me.solid.center + way * time;
+                    c = contact(solid, moving);
+                    const float approach = -glm::dot(way, c.normal);
+                    // Head on, stop at a small gap. At a shallow angle use that gap up first: sliding along a
+                    // wall or floor made of several boxes or triangles would otherwise catch on every seam.
+                    const bool shallow = approach < 0.1f * length;
+                    if (c.distance <= (shallow ? kTouch * 0.1f : kTouch)) {
+                        if (approach <= kGraze * length) return;
+                        break;
+                    }
+                    if (approach <= 0) return;
+                    time += (c.distance - (shallow ? 0 : kTouch * 0.5f)) / approach;
+                    if (time > first + same) return;
                 }
-                if (approach <= 0) return;
-                time += (c.distance - (shallow ? 0 : kTouch * 0.5f)) / approach;
-                if (time > first + same) return;
-            }
-            first = std::min(first, time);
-            hits.push_back({std::min(time, 1.0f), c, &body});
+                first = std::min(first, time);
+                hits.push_back({std::min(time, 1.0f), c, &body});
+            });
         });
 
         // Of simultaneous hits, the one most in the way.
@@ -278,7 +352,7 @@ struct Collision::Impl {
         const vec3 n = hit.contact.normal;
         const float side = std::sqrt(n.x * n.x + n.z * n.z);
         const vec3 inwards = side > 1e-6f ? vec3(-n.x, 0, -n.z) / side * 0.002f : vec3(0);
-        const auto above = ray_hit(hit.body->solid, hit.contact.point + inwards + kUp * 0.2f, -kUp, 0.4f);
+        const auto above = ray_hit(*hit.body, hit.contact.point + inwards + kUp * 0.05f, -kUp, 0.1f);
         return above && above->distance > 0 ? above->normal : n;
     }
 
@@ -303,7 +377,7 @@ struct Collision::Impl {
         const Body* best_body = nullptr;
         near({glm::min(origin, end), glm::max(origin, end)}, [&](const Body& body) {
             if (!filter(body)) return;
-            const auto hit = ray_hit(body.solid, origin, direction, max_distance);
+            const auto hit = ray_hit(body, origin, direction, max_distance);
             if (!hit || (best && hit->distance > best->distance)) return;
             if (best && hit->distance == best->distance && before(*best_body, body)) return;
             best = RayHit{body.entity, origin + direction * hit->distance, hit->normal, hit->distance};
@@ -330,11 +404,13 @@ struct Collision::Impl {
         std::optional<Hit> worst;
         near(me.box, [&](const Body& body) {
             if (bool(body.character) != among_characters || !blocks(body, me)) return;
-            const Contact c = contact(body.solid, me.solid);
-            if (c.distance >= -kTouch) return;
-            if (worst && c.distance > worst->contact.distance) return;
-            if (worst && c.distance == worst->contact.distance && before(*worst->body, body)) return;
-            worst = Hit{0, c, &body};
+            for_each_solid(body, me.box, [&](const Solid& solid) {
+                const Contact c = contact(solid, me.solid);
+                if (c.distance >= -kTouch) return;
+                if (worst && c.distance > worst->contact.distance) return;
+                if (worst && c.distance == worst->contact.distance && before(*worst->body, body)) return;
+                worst = Hit{0, c, &body};
+            });
         });
         return worst;
     }
@@ -488,6 +564,12 @@ struct Collision::Impl {
         me.transform->position += me.solid.center - start;
     }
 
+    static bool overlaps(const Body& body, const Solid& solid, const Aabb& box) {
+        bool found = false;
+        for_each_solid(body, box, [&](const Solid& part) { found = found || mist::overlaps(part, solid); });
+        return found;
+    }
+
     void find_touches() {
         std::swap(touches, old_touches);
         touches.clear();
@@ -499,7 +581,7 @@ struct Collision::Impl {
             for (const Body& trigger : *list) {
                 if (!trigger.trigger) continue;
                 near(trigger.box, [&](const Body& other) {
-                    if (!blocks(other, trigger) || !overlaps(trigger.solid, other.solid)) return;
+                    if (!blocks(other, trigger) || !overlaps(other, trigger.solid, trigger.box)) return;
                     Touch t{trigger.entity, other.entity, true};
                     t.began = !std::binary_search(old_touches.begin(), old_touches.end(), t, less);
                     touches.push_back(t);
@@ -515,6 +597,11 @@ struct Collision::Impl {
 
 Collision::Collision(World& world) : impl_(std::make_unique<Impl>(world)) { impl_->build_grid(); }
 Collision::~Collision() = default;
+
+void Collision::add_model(Model model, std::vector<vec3> corners) {
+    if (model.id >= impl_->models.size()) impl_->models.resize(size_t(model.id) + 1);
+    impl_->models[model.id] = {std::move(corners), nullptr};
+}
 
 void Collision::refresh() { impl_->refresh(); }
 
@@ -538,12 +625,13 @@ std::optional<RayHit> Collision::raycast(vec3 origin, vec3 direction, float max_
 }
 
 std::vector<Entity> Collision::overlap(const Transform& at, const Collider& shape, uint32_t mask) const {
+    if (shape.shape == Shape::Mesh) throw std::logic_error("overlap() cannot look for a mesh");
     std::vector<Entity> found;
     const Solid solid = place(at, shape);
     const Aabb box = bounds(solid);
     if (!finite(box.min) || !finite(box.max)) return found;
     impl_->near(box, [&](const Body& b) {
-        if ((b.layer & mask) && impl_->current(b) && overlaps(b.solid, solid)) found.push_back(b.entity);
+        if ((b.layer & mask) && impl_->current(b) && Impl::overlaps(b, solid, box)) found.push_back(b.entity);
     });
     std::sort(found.begin(), found.end(), [](Entity a, Entity b) { return a.index < b.index; });
     return found;

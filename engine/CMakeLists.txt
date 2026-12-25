@@ -52,6 +52,7 @@ add_library(mist STATIC
   src/swapchain.cpp
   src/text.cpp
   src/textures.cpp
+  src/triangles.cpp
   src/ui.cpp
   src/vk_impl.cpp
   ${shader_headers})

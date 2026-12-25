@@ -28,6 +28,7 @@ struct ModelData {
     std::vector<Vertex> vertices;
     std::vector<Part> parts;
     std::vector<Pixels> images;
+    std::vector<vec3> solid; // three corners for each triangle to collide with; see Collider::mesh
 };
 
 // `path` is the .gltf or .glb file. `read` returns the contents of a file, and is

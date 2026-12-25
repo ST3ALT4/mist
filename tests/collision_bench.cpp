@@ -1,4 +1,5 @@
-// Times a collision step: 100 characters running about among 2000 static boxes.
+// Times a collision step: 100 characters running about among static boxes, and on hills made
+// of triangles.
 // Not part of ctest. Build it in Release for numbers that mean something:
 //   cmake -S tests -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release
 //   cmake --build build/bench --target collision_bench
@@ -17,13 +18,34 @@ int main() {
     using Clock = std::chrono::steady_clock;
     auto microseconds = [](Clock::duration d) { return std::chrono::duration<double, std::micro>(d).count(); };
 
-    for (const int boxes : {0, 2000, 8000}) {
+    struct Case {
+        int boxes, squares; // squares along each side of the hills
+    };
+    for (const auto [boxes, squares] : {Case{0, 0}, Case{2000, 0}, Case{8000, 0}, Case{0, 80}, Case{0, 400}}) {
         std::mt19937 rng(1);
         auto random = [&](float low, float high) { return low + (high - low) * float(rng() % 10000) / 10000.0f; };
         const float half = 40; // so 2000 boxes are one to every 3 square metres: a dense level
         World world;
         Collision collision(world);
-        world.create(Transform{.position = {0, -1, 0}}, Collider{.size = {half * 2, 2, half * 2}});
+        const auto building = Clock::now();
+        if (squares) {
+            std::vector<vec3> corners;
+            auto corner = [&, n = squares](int i, int j) {
+                const float x = (float(i) / float(n) - 0.5f) * half * 2, z = (float(j) / float(n) - 0.5f) * half * 2;
+                return vec3(x, std::sin(x * 0.3f) + std::cos(z * 0.4f) + 0.1f * std::sin(x * 2 + z * 3), z);
+            };
+            for (int i = 0; i < squares; ++i)
+                for (int j = 0; j < squares; ++j)
+                    corners.insert(corners.end(), {corner(i, j), corner(i, j + 1), corner(i + 1, j),
+                                                   corner(i + 1, j), corner(i, j + 1), corner(i + 1, j + 1)});
+            collision.add_model({0}, std::move(corners));
+            world.create(Transform{}, Collider::mesh({0}));
+            collision.refresh();
+            std::printf("%d triangles, ready in %.1f ms\n", squares * squares * 2,
+                        microseconds(Clock::now() - building) / 1000);
+        } else {
+            world.create(Transform{.position = {0, -1, 0}}, Collider{.size = {half * 2, 2, half * 2}});
+        }
         for (int i = 0; i < boxes; ++i) {
             Transform t{.position = {random(-half, half), random(0, 2), random(-half, half)}};
             t.rotation = glm::angleAxis(random(0, 6.28f), vec3(0, 1, 0)) *

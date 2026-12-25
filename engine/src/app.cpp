@@ -24,7 +24,12 @@ Texture Engine::load_texture(const std::string& path, Filter filter) {
     return renderer_.create_texture(p.width, p.height, p.rgba.data(), filter);
 }
 
-Model Engine::load_model(const std::string& path) { return renderer_.create_model(load_gltf(path, read_asset)); }
+Model Engine::load_model(const std::string& path) {
+    ModelData data = load_gltf(path, read_asset);
+    const Model model = renderer_.create_model(data);
+    collision.add_model(model, std::move(data.solid));
+    return model;
+}
 
 Font Engine::load_font(const std::string& path) { return ui.impl().fonts.load(read_asset(path), path); }
 

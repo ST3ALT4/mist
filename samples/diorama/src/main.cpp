@@ -71,23 +71,6 @@ class Diorama : public Game {
         return engine.create_texture(n, n, pixels.data(), Filter::Linear);
     }
 
-    // The engine does not collide with models, so boxes stand in for this one. They
-    // follow the sizes in make_scene.py.
-    static void add_colliders(World& world) {
-        auto solid = [&](vec3 min, vec3 max) {
-            world.create(Transform{.position = (min + max) * 0.5f}, Collider{.size = max - min});
-        };
-        solid({-10, -1, -2}, {10, 0, 8});         // the lower ground
-        solid({-10, -1, -9}, {10, 1.5f, -2});     // the upper ground
-        solid({-8.5f, 0, 1}, {-5.5f, 0.6f, 4});   // the raised bed
-        for (int i = 0; i < 5; ++i)
-            solid({-1.5f, 0.3f * float(i), -2}, {1.5f, 0.3f * float(i + 1), -0.4f * float(i)});
-        solid({2.6f, 1.5f, -7.1f}, {7.4f, 5.5f, -3.9f});    // the house
-        solid({-10, 1.5f, -2.2f}, {-1.5f, 2.3f, -2.1f});    // the fence, left and right of the steps
-        solid({1.5f, 1.5f, -2.2f}, {10, 2.3f, -2.1f});
-        solid({-3.2f, 0, 1.3f}, {-2.8f, 2.5f, 1.7f});       // the lamp
-    }
-
 public:
     void configure(Config& config) override {
         config.title = "Diorama";
@@ -98,8 +81,9 @@ public:
         engine.load_font("DejaVuSans.ttf");
         engine.controls.action_label = "Jump";
         World& world = engine.world;
-        world.create(Transform{}, Mesh{.model = engine.load_model("diorama.glb")});
-        add_colliders(world);
+        // Seen and solid, but for the parts whose names say otherwise; see make_scene.py.
+        const Model scene = engine.load_model("diorama.glb");
+        world.create(Transform{}, Mesh{.model = scene}, Collider::mesh(scene));
 
         night_ = engine.audio.load_music("night.wav");
 

@@ -6,15 +6,20 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug)
 endif()
 enable_testing()
+# Without any optimisation the collision tests take several times as long.
+if(NOT MSVC)
+  add_compile_options(-O1)
+endif()
 include(../cmake/mist.cmake)
 
-add_executable(unit main.cpp animation.cpp audio.cpp collision.cpp ecs.cpp gltf.cpp lighting.cpp text.cpp ui.cpp)
+add_executable(unit main.cpp animation.cpp audio.cpp collision.cpp ecs.cpp gltf.cpp lighting.cpp meshes.cpp text.cpp ui.cpp)
 target_include_directories(unit PRIVATE ../engine/src) # for the parts games do not see
 target_compile_definitions(unit PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 target_link_libraries(unit PRIVATE mist)
 target_compile_definitions(unit PRIVATE FONT_FILE="${MIST_SDK}/templates/game/assets/DejaVuSans.ttf")
 target_compile_options(unit PRIVATE -Wall -Wextra)
-add_test(NAME unit COMMAND unit)
+add_test(NAME unit COMMAND unit -mesh)
+add_test(NAME unit_meshes COMMAND unit mesh)
 
 add_executable(collision_bench EXCLUDE_FROM_ALL collision_bench.cpp) # run by hand
 target_link_libraries(collision_bench PRIVATE mist)

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Writes assets/diorama.glb: the ground, steps, house, fence and lamp post.
+"""Writes assets/diorama.glb: the ground, steps, house, fence, lamp post and some grass.
+
+The names are as in a scene made with Blender: what ends in -nocol is seen but not solid,
+and what ends in -colonly is solid but not seen.
 
 Needs only the standard library. Run it again after changing it:
     python3 make_scene.py
@@ -56,6 +59,14 @@ def fence(x, y, rng):
     return shade((150, 108, 68), rng.uniform(0.92, 1.05)) if post or rail else (0, 0, 0, 0)
 
 
+def blades(x, y, rng):
+    """Seven blades, some shorter than others."""
+    blade, short = x // 2, (x // 2 * 5) % 7
+    if x % 2 == 0 and blade < 7 and y >= 3 + short or y >= 14:
+        return shade((120, 176, 80), 1.1 - 0.03 * y)
+    return (0, 0, 0, 0)
+
+
 MATERIALS = {  # name: (texture or None, base colour factor, extra material properties)
     "grass": (grass, (1, 1, 1, 1), {}),
     "stone": (stone, (1, 1, 1, 1), {}),
@@ -65,6 +76,7 @@ MATERIALS = {  # name: (texture or None, base colour factor, extra material prop
     "iron": (None, (0.05, 0.05, 0.06, 1), {}),
     "glass": (None, (1.0, 0.80, 0.45, 1), {}),
     "fence": (fence, (1, 1, 1, 1), {"alphaMode": "MASK", "alphaCutoff": 0.5, "doubleSided": True}),
+    "blades": (blades, (1, 1, 1, 1), {"alphaMode": "MASK", "alphaCutoff": 0.5, "doubleSided": True}),
 }
 
 
@@ -74,13 +86,13 @@ class Object:
     def __init__(self, name, position=(0, 0, 0)):
         self.name, self.position, self.quads = name, position, {}
 
-    def quad(self, material, corners, uvs):
-        """Corners run counter-clockwise, seen from the front."""
+    def quad(self, material, corners, uvs, normal=None):
+        """Corners run counter-clockwise, seen from the front, where the normal points unless given."""
         a, b, c = corners[:3]
         u, v = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
         n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
         length = sum(x * x for x in n) ** 0.5
-        self.quads.setdefault(material, []).append((corners, tuple(x / length for x in n), uvs))
+        self.quads.setdefault(material, []).append((corners, normal or tuple(x / length for x in n), uvs))
 
     def box(self, low, high, sides, top=None):
         """A box without a bottom; textures repeat every metre."""
@@ -132,7 +144,23 @@ def build():
     lamp.box((-0.05, 0.2, -0.05), (0.05, 2.1, 0.05), "iron")
     lamp.box((-0.15, 2.1, -0.15), (0.15, 2.45, 0.15), "glass")
     lamp.box((-0.2, 2.45, -0.2), (0.2, 2.55, 0.2), "iron")
-    return [ground, steps, house, rail, lamp]
+
+    tufts = Object("tufts-nocol")  # two crossed cards each
+    rng = random.Random(4)
+    for low, x0, x1, z0, z1, count in ((0, -5, 9.5, 0.5, 7.5, 26), (1.5, -9.5, 2, -8.5, -3, 14)):
+        for _ in range(count):
+            x, z, size = rng.uniform(x0, x1), rng.uniform(z0, z1), rng.uniform(0.35, 0.55)
+            for dx, dz in ((0.4, 0.3), (0.3, -0.4)):
+                tufts.quad("blades", [(x - dx * size, low, z - dz * size), (x + dx * size, low, z + dz * size),
+                                      (x + dx * size, low + size, z + dz * size),
+                                      (x - dx * size, low + size, z - dz * size)],
+                           [(0, 1), (1, 1), (1, 0), (0, 0)], (0, 1, 0))  # as bright as the ground
+
+    edge = Object("edge-colonly")  # keeps the hero from walking off the world
+    corners = ((-10, -9), (10, -9), (10, 8), (-10, 8))
+    for (x0, z0), (x1, z1) in zip(corners, corners[1:] + corners[:1]):
+        edge.quad("stone", [(x0, -1, z0), (x1, -1, z1), (x1, 9, z1), (x0, 9, z0)], [(0, 0)] * 4)
+    return [ground, steps, house, rail, lamp, tufts, edge]
 
 
 def write_glb(path, objects):

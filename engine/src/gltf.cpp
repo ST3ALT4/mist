@@ -55,12 +55,23 @@ public:
 
         const cgltf_scene* scene = gltf.scene ? gltf.scene : gltf.scenes_count ? gltf.scenes : nullptr;
         if (!scene) fail("it has no scene");
-        for (size_t i = 0; i < scene->nodes_count; ++i) add_node(*scene->nodes[i]);
-        if (out_.parts.empty()) fail("its scene has no meshes");
+        for (size_t i = 0; i < scene->nodes_count; ++i) add_node(*scene->nodes[i], Use::Both);
+        if (out_.parts.empty()) fail("its scene has no meshes that can be seen");
         return std::move(out_);
     }
 
 private:
+    enum class Use { Both, Seen, Solid };
+
+    // What the end of an object's name says it is for. Blender adds .001 and so on to the names of copies.
+    static Use use_of(const cgltf_node& node, Use parent) {
+        std::string_view name = node.name ? node.name : "";
+        const size_t dot = name.find_last_of('.');
+        if (dot != name.npos && dot + 1 < name.size() && name.find_first_not_of("0123456789", dot + 1) == name.npos)
+            name = name.substr(0, dot);
+        return name.ends_with("-nocol") ? Use::Seen : name.ends_with("-colonly") ? Use::Solid : parent;
+    }
+
     [[noreturn]] void fail(const std::string& why) const {
         throw std::runtime_error("cannot load model '" + path_ + "': " + why);
     }
@@ -106,26 +117,45 @@ private:
             if (!gltf.buffers[i].data) fail("a buffer has no data");
     }
 
-    void add_node(const cgltf_node& node) {
+    void add_node(const cgltf_node& node, Use parent) {
+        const Use use = use_of(node, parent);
         if (node.has_mesh_gpu_instancing) fail("EXT_mesh_gpu_instancing is not supported");
         if (node.mesh) {
             mat4 world;
             cgltf_node_transform_world(&node, glm::value_ptr(world));
-            for (size_t i = 0; i < node.mesh->primitives_count; ++i) add_primitive(node.mesh->primitives[i], world);
+            for (size_t i = 0; i < node.mesh->primitives_count; ++i) {
+                if (use != Use::Seen) add_solid(node.mesh->primitives[i], world);
+                if (use != Use::Solid) add_primitive(node.mesh->primitives[i], world);
+            }
         }
-        for (size_t i = 0; i < node.children_count; ++i) add_node(*node.children[i]);
+        for (size_t i = 0; i < node.children_count; ++i) add_node(*node.children[i], use);
     }
 
-    void add_primitive(const cgltf_primitive& p, const mat4& world) {
+    void check_supported(const cgltf_primitive& p) const {
         if (p.type != cgltf_primitive_type_triangles) fail("only triangle lists are supported");
         if (p.has_draco_mesh_compression) fail("Draco compression is not supported");
         if (p.targets_count) fail("morph targets are not supported");
+        if (!cgltf_find_accessor(&p, cgltf_attribute_type_position, 0)) fail("a mesh has no positions");
+    }
 
+    void add_solid(const cgltf_primitive& p, const mat4& world) {
+        check_supported(p);
+        const cgltf_accessor* positions = cgltf_find_accessor(&p, cgltf_attribute_type_position, 0);
+        const size_t count = p.indices ? p.indices->count : positions->count;
+        if (count % 3) fail("a mesh has an incomplete triangle");
+        for (size_t i = 0; i < count; ++i) {
+            vec3 corner;
+            read(positions, p.indices ? cgltf_accessor_read_index(p.indices, i) : i, corner);
+            out_.solid.push_back(vec3(world * vec4(corner, 1)));
+        }
+    }
+
+    void add_primitive(const cgltf_primitive& p, const mat4& world) {
+        check_supported(p);
         const int uv_set = p.material ? p.material->pbr_metallic_roughness.base_color_texture.texcoord : 0;
         const cgltf_accessor* positions = cgltf_find_accessor(&p, cgltf_attribute_type_position, 0);
         const cgltf_accessor* normals = cgltf_find_accessor(&p, cgltf_attribute_type_normal, 0);
         const cgltf_accessor* uvs = cgltf_find_accessor(&p, cgltf_attribute_type_texcoord, uv_set);
-        if (!positions) fail("a mesh has no positions");
         if (!normals) fail("a mesh has no normals; export it with normals");
         ModelData::Part& part = part_for(p.material);
         if (part.image >= 0 && !uvs) fail("a textured mesh has no texture coordinates");

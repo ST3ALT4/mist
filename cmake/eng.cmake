@@ -1,0 +1,29 @@
+# Included by every game. Provides eng_add_game(<name> <sources...>).
+include_guard()
+get_filename_component(ENG_SDK "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+add_subdirectory("${ENG_SDK}/engine" "${CMAKE_BINARY_DIR}/engine")
+
+function(eng_add_game name)
+  # entry.cpp is compiled into the game, not the library, so the platform's
+  # entry point (main, or SDL_main on Android) is always linked in.
+  if(ANDROID)
+    add_library(${name} SHARED ${ARGN} "${ENG_SDK}/engine/src/entry.cpp")
+    set_target_properties(${name} PROPERTIES OUTPUT_NAME main)
+  else()
+    add_executable(${name} ${ARGN} "${ENG_SDK}/engine/src/entry.cpp")
+    set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    set(src "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+    set(dst "${CMAKE_BINARY_DIR}/bin/assets")
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    if(NOT EXISTS "${src}")
+    elseif(WIN32)
+      add_custom_command(TARGET ${name} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory "${src}" "${dst}")
+    else()
+      file(CREATE_LINK "${src}" "${dst}" SYMBOLIC)
+    endif()
+    # Tells `eng run` what to launch.
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/eng_run_target" CONTENT "$<TARGET_FILE:${name}>")
+  endif()
+  target_link_libraries(${name} PRIVATE eng)
+endfunction()

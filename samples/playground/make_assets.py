@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Draws the playground's textures into assets/. Needs only the standard library."""
+"""Makes the playground's textures and sounds in assets/. Needs only the standard library."""
 import math
 import pathlib
+import random
 import struct
+import wave
 import zlib
 
 ASSETS = pathlib.Path(__file__).parent / "assets"
@@ -140,7 +142,57 @@ def draw_block():
     image.save("block.png")
 
 
+RATE = 22050
+
+
+def save_sound(name, seconds, sample):
+    """`sample(t)` gives values from -1 to 1. The ends are softened, so that nothing clicks."""
+    count = int(RATE * seconds)
+    values = []
+    for i in range(count):
+        edge = min(i / (0.002 * RATE), (count - 1 - i) / (0.02 * RATE), 1)
+        values.append(round(32767 * edge * sample(i / RATE)))
+    with wave.open(str(ASSETS / name), "wb") as out:
+        out.setparams((1, 2, RATE, 0, "NONE", ""))
+        out.writeframes(struct.pack(f"<{count}h", *values))
+
+
+def rumble(smooth):
+    """Noise without its high parts: the more so, the larger `smooth`."""
+    rng, last = random.Random(1), 0.0
+
+    def sample():
+        nonlocal last
+        last += (rng.uniform(-1, 1) - last) / smooth
+        return last
+    return sample
+
+
+def glide(start, end, seconds):
+    """A tone that moves from one pitch to another."""
+    return lambda t: math.sin(math.tau * (start * t + (end - start) * t * t / (2 * seconds)))
+
+
+def make_sounds():
+    scuff, thump = rumble(4), glide(150, 80, 0.08)
+    save_sound("step.wav", 0.09, lambda t: math.exp(-t * 50) * (0.5 * scuff() + 0.25 * thump(t)))
+    dust, thud = rumble(6), glide(150, 50, 0.2)
+    save_sound("land.wav", 0.2, lambda t: math.exp(-t * 22) * (0.6 * dust() + 0.4 * thud(t)))
+    hop = glide(260, 560, 0.2)
+    save_sound("jump.wav", 0.2, lambda t: 0.3 * math.exp(-t * 9) * hop(t))
+
+    def chime(t):  # two notes, the second a fourth above the first
+        value = 0
+        for start, pitch in ((0, 987.8), (0.08, 1318.5)):
+            if t > start:
+                ring = math.exp(-(t - start) * 9) * min((t - start) / 0.003, 1)
+                value += ring * (math.sin(math.tau * pitch * t) + 0.25 * math.sin(math.tau * 2 * pitch * t))
+        return 0.2 * value
+    save_sound("gem.wav", 0.6, chime)
+
+
 ASSETS.mkdir(exist_ok=True)
 draw_hero()
 draw_items()
 draw_block()
+make_sounds()

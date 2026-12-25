@@ -50,10 +50,13 @@ class Playground : public Game {
     // By view: front, side, back.
     std::array<Clip, 3> idle_, walk_, jump_;
     Clip gem_, sparkle_;
+    Sound step_sound_, jump_sound_, land_sound_, gem_sound_;
     Entity hero_;
     int view_ = 0;
     float time_ = 0;
     bool touring_ = true;
+    int walk_frame_ = 0, steps_ = 0;
+    float falling_ = 0; // how fast, while in the air
     size_t waypoint_ = 0;
 
     // A solid box with a sprite on each side that can be seen, so what is seen is what is solid.
@@ -108,6 +111,11 @@ public:
         gem_ = {items, grid_frames(6, 2, 0, 6), 10};
         sparkle_ = {items, grid_frames(6, 2, 6, 6), 15, false};
 
+        step_sound_ = engine.audio.load_sound("step.wav");
+        jump_sound_ = engine.audio.load_sound("jump.wav");
+        land_sound_ = engine.audio.load_sound("land.wav");
+        gem_sound_ = engine.audio.load_sound("gem.wav");
+
         World& world = engine.world;
         world.create(Transform{}, Collider{.size = {24, 1, 16}, .offset = {0, -0.5f, 0}},
                      Sprite{.texture = stone_, .size = {24, 16}, .color = kFloor, .uv = {0, 0, 24, 16},
@@ -158,6 +166,18 @@ public:
         waypoint_ = (waypoint_ + 1) % kTour.size();
     }
 
+    // The feet touch the ground in the first and third frame of walking.
+    void hero_sounds(Audio& audio, const Character& hero, const Animation& animation, bool walking) {
+        const int frame = walking && hero.grounded ? animation.frame() : -1;
+        if (frame != walk_frame_ && frame >= 0 && frame % 2 == 0) {
+            constexpr std::array pitches{1.0f, 1.08f, 0.94f, 1.04f}; // no two steps are quite the same
+            audio.play(step_sound_, {.volume = 0.5f, .pitch = pitches[size_t(++steps_) % pitches.size()]});
+        }
+        walk_frame_ = frame;
+        if (hero.grounded && falling_ > 2) audio.play(land_sound_, {.volume = std::min(falling_ / 12, 1.0f)});
+        falling_ = hero.grounded ? 0 : -hero.velocity.y;
+    }
+
     void update(Engine& engine) override {
         World& world = engine.world;
         const Input& input = engine.input;
@@ -168,6 +188,7 @@ public:
             if (!world.has<Gem>(touch.trigger)) continue;
             const Transform at = world.get<Transform>(touch.trigger);
             world.destroy(touch.trigger);
+            engine.audio.play_at(gem_sound_, at.position, {.volume = 0.8f});
             world.create(at, Sparkle{}, Sprite{.size = {1, 1}, .lit = false}, Animation{.clip = &sparkle_});
         }
         world.each<Sparkle, const Animation>([&](Entity e, Sparkle&, const Animation& animation) {
@@ -193,11 +214,15 @@ public:
         Character& hero = world.get<Character>(hero_);
         hero.velocity.x = direction.x * 4;
         hero.velocity.z = direction.z * 4;
-        if (jump && hero.grounded) hero.velocity.y = 7;
+        Animation& animation = world.get<Animation>(hero_);
+        hero_sounds(engine.audio, hero, animation, move != vec2(0));
+        if (jump && hero.grounded) {
+            hero.velocity.y = 7;
+            engine.audio.play(jump_sound_, {.volume = 0.6f});
+        }
 
         if (move != vec2(0)) view_ = facing_view(direction, yaw, 4);
         const size_t row = view_ == 3 ? 1 : size_t(view_); // the left view is the right one mirrored
-        Animation& animation = world.get<Animation>(hero_);
         animation.mirror = view_ == 3;
         animation.play(!hero.grounded ? jump_[row] : move != vec2(0) ? walk_[row] : idle_[row]);
 

@@ -15,6 +15,7 @@ constexpr vec3 kStart{-1.5f, 0, 2.5f};
 class Diorama : public Game {
     Entity hero_;
     Entity lamp_;
+    Music night_;
     bool day_ = false;
     float yaw_ = 0, previous_yaw_ = 0;
 
@@ -26,6 +27,8 @@ class Diorama : public Game {
                                 .ambient = {0.13f, 0.15f, 0.26f}};
         engine.world.get<PointLight>(lamp_).color = day_ ? vec3(0) : vec3(1.3f, 0.8f, 0.35f);
         engine.world.get<Sprite>(lamp_).color.a = day_ ? 0.0f : 1.0f;
+        engine.world.get<SoundSource>(lamp_).volume = day_ ? 0.0f : 0.5f;
+        engine.audio.play_music(day_ ? Music{} : night_, 2);
     }
 
     // A white spot that fades out, generated rather than loaded.
@@ -70,8 +73,12 @@ public:
         world.create(Transform{}, Mesh{.model = engine.load_model("diorama.glb")});
         add_colliders(world);
 
-        // The lamp's light, and a soft glow that is not lit itself.
+        night_ = engine.audio.load_music("night.wav");
+
+        // The lamp's light, its hum, and a soft glow that is not lit itself.
         lamp_ = world.create(Transform{.position = {-3, 2.28f, 1.5f}}, PointLight{.radius = 6},
+                             SoundSource{.sound = engine.audio.load_sound("hum.wav"), .min_distance = 1.5f,
+                                         .max_distance = 9},
                              Sprite{.texture = make_glow(engine),
                                     .size = {1.6f, 1.6f},
                                     .color = {1.0f, 0.85f, 0.5f, 1},

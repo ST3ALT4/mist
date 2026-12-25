@@ -29,9 +29,10 @@ struct Push
 [shader("vertex")]
 Varyings vs_main(Vertex v)
 {
-    float3 x = push.model._m00_m10_m20;
-    float3 y = push.model._m01_m11_m21;
-    float3 z = push.model._m02_m12_m22;
+    // The matrix's columns. Reading its elements directly gives zeros on Adreno 810.
+    float3 x = mul(push.model, float4(1, 0, 0, 0)).xyz;
+    float3 y = mul(push.model, float4(0, 1, 0, 0)).xyz;
+    float3 z = mul(push.model, float4(0, 0, 1, 0)).xyz;
 
     Varyings o;
     o.world = mul(push.model, float4(v.position, 1)).xyz;

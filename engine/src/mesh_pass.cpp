@@ -25,7 +25,7 @@ constexpr VkShaderStageFlags kPushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADE
 
 MeshPass::MeshPass(Gpu& gpu, Textures& textures, const Lighting& lighting)
     : gpu_(gpu), textures_(textures), lighting_(lighting) {
-    layout_ = create_pipeline_layout(gpu_, lighting_.layout(), textures_.layout(), kPushStages, sizeof(Push));
+    layout_ = create_pipeline_layout(gpu_, {lighting_.layout(), textures_.layout()}, kPushStages, sizeof(Push));
 
     using Vertex = ModelData::Vertex;
     PipelineDesc desc;

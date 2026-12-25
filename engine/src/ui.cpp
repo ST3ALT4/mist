@@ -104,7 +104,7 @@ void Ui::Impl::add_text(std::string_view text, const Place& place, const TextSty
     };
     // All outlines first, so that none covers the letter before it.
     if (style.outline > 0) {
-        const float width = std::clamp(style.outline * screen.unit / stretch, 0.5f, 32.0f);
+        const float width = std::clamp(style.outline * screen.unit / stretch, 0.5f, 16.0f);
         add(int(std::lround(width * 4)), style.outline_color);
     }
     add(0, style.color);

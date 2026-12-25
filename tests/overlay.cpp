@@ -28,6 +28,22 @@ class Overlay : public Game {
         SDL_PushEvent(&e);
     }
 
+    static void mouse(Engine& engine, SDL_EventType type, vec2 at) {
+        SDL_Event e{};
+        e.type = type;
+        at /= engine.ui.size() / vec2(1280, 720); // the window is this large
+        if (type == SDL_EVENT_MOUSE_MOTION) {
+            e.motion.x = at.x;
+            e.motion.y = at.y;
+        } else {
+            e.button.button = SDL_BUTTON_LEFT;
+            e.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+            e.button.x = at.x;
+            e.button.y = at.y;
+        }
+        SDL_PushEvent(&e);
+    }
+
 public:
     void init(Engine& engine) override {
         engine.load_font("DejaVuSans.ttf");
@@ -74,7 +90,17 @@ public:
             break;
         }
         case 20:
-            expect(move_ == vec2(0), "lost focus lets go of the stick");
+            expect(move_ == vec2(0) && engine.input.touch, "lost focus lets go of the stick");
+            mouse(engine, SDL_EVENT_MOUSE_MOTION, button);
+            mouse(engine, SDL_EVENT_MOUSE_BUTTON_DOWN, button);
+            mouse(engine, SDL_EVENT_MOUSE_BUTTON_UP, button);
+            break;
+        case 23:
+            expect(clicks_ == 2 && !engine.input.touch && taps_ == 1, "a mouse click, and the touch controls hide");
+            mouse(engine, SDL_EVENT_MOUSE_BUTTON_DOWN, action);
+            break;
+        case 26:
+            expect(taps_ == 2 && jumps_ == 1 && engine.input.pointers.at(0).down, "the mouse is a pointer");
             break;
         }
         clicks_ += ui.button("Button", {button, Anchor::Center}, {200, 80});

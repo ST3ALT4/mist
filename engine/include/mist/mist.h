@@ -2,6 +2,7 @@
 #pragma once
 
 #include <mist/animation.h>
+#include <mist/audio.h>
 #include <mist/collision.h>
 #include <mist/components.h>
 #include <mist/light.h>
@@ -60,6 +61,7 @@ public:
     Camera camera;
     Sun sun;
     Input input;
+    Audio audio;
 
     // Loads a PNG, relative to the game's assets/ directory.
     Texture load_texture(const std::string& path, Filter filter = Filter::Nearest);
@@ -75,7 +77,7 @@ public:
     void draw(const Transform& transform, const PointLight& light);
     void quit() { quit_ = true; }
 
-    explicit Engine(Renderer& renderer) : renderer_(renderer) {}
+    explicit Engine(Renderer& renderer);
     bool quit_requested() const { return quit_; }
 
 private:
@@ -92,7 +94,7 @@ public:
     virtual void init(Engine&) {}
     // Runs at a fixed 60 Hz whatever the display's refresh rate. After it returns,
     // and in the same step, the engine moves every Character, then finds the
-    // touches, then sets the Sprite of every Animation.
+    // touches, then sets the Sprite of every Animation, then moves the sounds.
     virtual void update(Engine&) {}
     // Runs once per displayed frame, before the engine draws every entity that has
     // a Transform and a Sprite, Mesh or PointLight. Move the camera here. `alpha` in [0, 1) is how far

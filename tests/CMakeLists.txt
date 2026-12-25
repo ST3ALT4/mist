@@ -8,8 +8,9 @@ endif()
 enable_testing()
 include(../cmake/mist.cmake)
 
-add_executable(unit main.cpp animation.cpp collision.cpp ecs.cpp gltf.cpp lighting.cpp)
+add_executable(unit main.cpp animation.cpp audio.cpp collision.cpp ecs.cpp gltf.cpp lighting.cpp)
 target_include_directories(unit PRIVATE ../engine/src) # for the parts games do not see
+target_compile_definitions(unit PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 target_link_libraries(unit PRIVATE mist)
 target_compile_options(unit PRIVATE -Wall -Wextra)
 add_test(NAME unit COMMAND unit)

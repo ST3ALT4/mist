@@ -22,10 +22,14 @@ endfunction()
 mist_shader(mesh)
 mist_shader(sprite)
 
+find_package(Threads REQUIRED) # miniaudio
+
 add_library(mist STATIC
   src/animation.cpp
   src/app.cpp
   src/assets.cpp
+  src/audio.cpp
+  src/audio_output.cpp
   src/camera.cpp
   src/collision.cpp
   src/components.cpp
@@ -34,6 +38,7 @@ add_library(mist STATIC
   src/light_math.cpp
   src/lighting.cpp
   src/mesh_pass.cpp
+  src/miniaudio_impl.cpp
   src/pipeline.cpp
   src/renderer.cpp
   src/shapes.cpp
@@ -45,11 +50,14 @@ add_library(mist STATIC
 target_compile_features(mist PUBLIC cxx_std_20)
 target_include_directories(mist PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 target_include_directories(mist SYSTEM PUBLIC "${GLM_DIR}")
-target_include_directories(mist SYSTEM PRIVATE "${VKH_DIR}/include" "${VOLK_DIR}" "${VMA_DIR}/include" "${CGLTF_DIR}")
+target_include_directories(mist SYSTEM PRIVATE "${VKH_DIR}/include" "${VOLK_DIR}" "${VMA_DIR}/include" "${CGLTF_DIR}"
+  "${MINIAUDIO_DIR}")
 target_compile_definitions(mist
   PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE
-  PRIVATE VK_NO_PROTOTYPES $<$<CONFIG:Debug>:MIST_VALIDATION>)
-target_link_libraries(mist PUBLIC SDL3::SDL3 PRIVATE ${CMAKE_DL_LIBS})
+  PRIVATE VK_NO_PROTOTYPES MA_NO_RESOURCE_MANAGER MA_NO_GENERATION $<$<CONFIG:Debug>:MIST_VALIDATION>)
+target_link_libraries(mist PUBLIC SDL3::SDL3 PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 if(NOT MSVC)
   target_compile_options(mist PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+  # Its FLAC decoder relies on integers wrapping round when a file is damaged.
+  set_source_files_properties(src/miniaudio_impl.cpp PROPERTIES COMPILE_OPTIONS -fwrapv)
 endif()

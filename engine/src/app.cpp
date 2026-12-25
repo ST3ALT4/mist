@@ -1,6 +1,7 @@
 #include "app.h"
 
 #include "assets.h"
+#include "audio_output.h"
 #include "gltf.h"
 #include "renderer.h"
 
@@ -11,6 +12,8 @@
 #include <vector>
 
 namespace mist {
+
+Engine::Engine(Renderer& renderer) : audio(read_asset), renderer_(renderer) {}
 
 Texture Engine::load_texture(const std::string& path, Filter filter) {
     const std::vector<uint8_t> file = read_asset(path);
@@ -38,6 +41,7 @@ struct Options {
     long suspend_every = 0; // act as if sent to the background and back every N frames
     std::string gpu;
     bool stats = false;     // log the frame rate every second
+    std::string record;     // write what would be heard to this WAV file, and stay silent
 };
 
 struct App {
@@ -80,6 +84,7 @@ Options parse(int argc, char** argv) {
         else if (arg == "--suspend-every") o.suspend_every = count();
         else if (arg == "--gpu") o.gpu = value();
         else if (arg == "--stats") o.stats = true;
+        else if (arg == "--record") o.record = value();
         else throw std::runtime_error("unknown option " + std::string(arg));
     }
     if (!o.screenshot.empty() && !o.frames) o.frames = 60;
@@ -132,6 +137,7 @@ void step(App& app) {
     app.game->update(*app.engine);
     app.engine->collision.step(Game::dt);
     animate(world, Game::dt);
+    app.engine->audio.step(world, {app.engine->camera.target, app.engine->camera.yaw});
     // Cleared per update, not per frame, so a press is seen exactly once even
     // when a frame runs zero or several updates.
     app.engine->input.action = false;
@@ -151,6 +157,14 @@ void count_frame(App& app) {
     app.stats_since = now;
     app.stats_worst = 0;
     app.stats_frames = 0;
+}
+
+void start_audio(App& app) {
+    AudioSettings settings;
+    settings.record = app.options.record;
+    // Runs without a window are tests, and those should not make noise.
+    if (std::string_view(SDL_GetCurrentVideoDriver()) != "offscreen") settings.device = AudioSettings::Device::Default;
+    app.engine->audio.start(settings);
 }
 
 void draw(App& app, float alpha) {
@@ -199,6 +213,7 @@ SDL_AppResult init(void** state, int argc, char** argv) {
 
         app->renderer = std::make_unique<Renderer>(app->window, config.clear_color, app->options.gpu);
         app->engine = std::make_unique<Engine>(*app->renderer);
+        start_audio(*app);
         app->game->init(*app->engine);
         app->engine->collision.refresh(); // so that the first update can already ask about the level
         app->last_ns = SDL_GetTicksNS();
@@ -246,7 +261,9 @@ SDL_AppResult iterate(void* state) {
 
         if (app.options.suspend_every && app.frame % app.options.suspend_every == 0) {
             app.renderer->suspend();
+            app.engine->audio.suspend();
             app.renderer->resume();
+            app.engine->audio.resume();
         }
         return SDL_APP_CONTINUE;
     });
@@ -263,10 +280,12 @@ SDL_AppResult event(void* state, SDL_Event* e) {
             break;
         case SDL_EVENT_DID_ENTER_BACKGROUND:
             app.suspended = true;
+            if (app.engine) app.engine->audio.suspend();
             if (app.renderer) app.renderer->suspend();
             break;
         case SDL_EVENT_DID_ENTER_FOREGROUND:
             if (app.suspended && app.renderer) app.renderer->resume();
+            if (app.suspended && app.engine) app.engine->audio.resume();
             app.suspended = false;
             app.last_ns = SDL_GetTicksNS();
             break;

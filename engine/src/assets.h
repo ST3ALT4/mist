@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 // `path` is relative to the assets directory. Throws if it cannot be read.
 std::vector<uint8_t> read_asset(const std::string& path);
@@ -18,4 +18,4 @@ struct Pixels {
 // `name` is only used in errors.
 Pixels decode_png(const void* data, size_t size, const std::string& name);
 
-} // namespace eng
+} // namespace mist

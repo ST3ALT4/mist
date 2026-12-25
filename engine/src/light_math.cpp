@@ -4,7 +4,7 @@
 #include <cmath>
 #include <tuple>
 
-namespace eng {
+namespace mist {
 
 SunBasis sun_basis(vec3 direction) {
     const float length = glm::length(direction);
@@ -79,4 +79,4 @@ void pick_lights(std::vector<PlacedLight>& lights, vec3 target) {
     if (lights.size() > size_t(kMaxPointLights)) lights.resize(kMaxPointLights);
 }
 
-} // namespace eng
+} // namespace mist

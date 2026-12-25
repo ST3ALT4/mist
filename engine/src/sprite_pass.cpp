@@ -10,7 +10,7 @@
 
 #include "sprite.spv.h"
 
-namespace eng {
+namespace mist {
 
 SpritePass::SpritePass(Gpu& gpu, Textures& textures, const Lighting& lighting)
     : gpu_(gpu), textures_(textures), lighting_(lighting) {
@@ -141,4 +141,4 @@ void SpritePass::draw(VkCommandBuffer cmd, int frame, VkPipeline pipeline, const
     }
 }
 
-} // namespace eng
+} // namespace mist

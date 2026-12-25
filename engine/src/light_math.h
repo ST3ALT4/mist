@@ -1,11 +1,11 @@
 // The arithmetic behind lighting. Knows nothing about the GPU.
 #pragma once
 
-#include <eng/eng.h>
+#include <mist/mist.h>
 
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 struct SunBasis {
     vec3 to_sun;
@@ -35,4 +35,4 @@ struct PlacedLight {
 // Leaves the kMaxPointLights that matter most at `target`, most important first.
 void pick_lights(std::vector<PlacedLight>& lights, vec3 target);
 
-} // namespace eng
+} // namespace mist

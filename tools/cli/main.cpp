@@ -1,4 +1,4 @@
-// eng: create, build and run games from the command line.
+// mist: create, build and run games from the command line.
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -16,7 +16,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr const char* kUsage = R"(usage: eng <command>
+constexpr const char* kUsage = R"(usage: mist <command>
 
   new <dir>                     create a game project
   build [--release]             build the game in the current directory
@@ -52,10 +52,10 @@ int run(const std::vector<std::string>& args) {
 }
 
 fs::path sdk_root() {
-    const char* env = std::getenv("ENG_SDK");
-    fs::path root = env && *env ? env : ENG_SDK_DEFAULT;
-    if (!fs::exists(root / "cmake/eng.cmake"))
-        throw std::runtime_error("no engine SDK at " + root.string() + " (set ENG_SDK to its location)");
+    const char* env = std::getenv("MIST_SDK");
+    fs::path root = env && *env ? env : MIST_SDK_DEFAULT;
+    if (!fs::exists(root / "cmake/mist.cmake"))
+        throw std::runtime_error("no engine SDK at " + root.string() + " (set MIST_SDK to its location)");
     return fs::absolute(root);
 }
 
@@ -69,10 +69,10 @@ std::string read_file(const fs::path& path) {
 fs::path project_root() {
     for (fs::path dir = fs::current_path();; dir = dir.parent_path()) {
         const fs::path file = dir / "CMakeLists.txt";
-        if (fs::exists(file) && read_file(file).find("eng_add_game") != std::string::npos) return dir;
+        if (fs::exists(file) && read_file(file).find("mist_add_game") != std::string::npos) return dir;
         if (dir == dir.parent_path()) break;
     }
-    throw std::runtime_error("not inside a game project (create one with `eng new <dir>`)");
+    throw std::runtime_error("not inside a game project (create one with `mist new <dir>`)");
 }
 
 int cmd_new(const fs::path& arg) {
@@ -93,7 +93,7 @@ int cmd_new(const fs::path& arg) {
             text.replace(at, token.size(), name);
         std::ofstream(dir / file, std::ios::binary) << text;
     }
-    std::cout << "created " << dir.string() << "\nnext: cd " << quote(arg.string()) << " && eng run\n";
+    std::cout << "created " << dir.string() << "\nnext: cd " << quote(arg.string()) << " && mist run\n";
     return 0;
 }
 
@@ -120,7 +120,7 @@ int cmd_build(const fs::path& root, bool release) {
 
 int cmd_run(const fs::path& root, bool release, const std::vector<std::string>& game_args) {
     if (const int status = cmd_build(root, release)) return status;
-    std::vector<std::string> args{read_file(build_dir(root, release) / "eng_run_target")};
+    std::vector<std::string> args{read_file(build_dir(root, release) / "mist_run_target")};
     args.insert(args.end(), game_args.begin(), game_args.end());
     return run(args);
 }
@@ -176,7 +176,7 @@ int main(int argc, char** argv) {
     try {
         return dispatch({argv + 1, argv + argc});
     } catch (const std::exception& e) {
-        std::cerr << "eng: " << e.what() << '\n';
+        std::cerr << "mist: " << e.what() << '\n';
         return 1;
     }
 }

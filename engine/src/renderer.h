@@ -10,7 +10,7 @@
 #include <array>
 #include <string>
 
-namespace eng {
+namespace mist {
 
 class Renderer {
 public:
@@ -65,4 +65,4 @@ private:
     std::string capture_path_;
 };
 
-} // namespace eng
+} // namespace mist

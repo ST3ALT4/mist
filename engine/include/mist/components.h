@@ -1,14 +1,14 @@
 // Components the engine understands. Games add their own: any struct will do.
 #pragma once
 
-#include <eng/ecs.h>
+#include <mist/ecs.h>
 
 #include <cstdint>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-namespace eng {
+namespace mist {
 
 using glm::mat4;
 using glm::quat;
@@ -56,4 +56,4 @@ struct Sprite {
     bool lit = true;         // false: always its own colours, casts no shadow (UI, glowing things)
 };
 
-} // namespace eng
+} // namespace mist

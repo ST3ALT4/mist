@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace eng {
+namespace mist {
 
 bool Swapchain::create() {
     VkSurfaceCapabilitiesKHR caps;
@@ -75,4 +75,4 @@ void Swapchain::destroy() {
     handle = VK_NULL_HANDLE;
 }
 
-} // namespace eng
+} // namespace mist

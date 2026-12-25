@@ -1,9 +1,9 @@
 // Lights. Colours are linear and may exceed 1.
 #pragma once
 
-#include <eng/components.h>
+#include <mist/components.h>
 
-namespace eng {
+namespace mist {
 
 // Set on Engine. The defaults add up to 1 on flat ground, so that sprites and
 // textures in full sunlight show their own colours.
@@ -22,4 +22,4 @@ struct PointLight {
 
 inline constexpr int kMaxPointLights = 8;
 
-} // namespace eng
+} // namespace mist

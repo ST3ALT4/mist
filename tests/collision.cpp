@@ -1,4 +1,4 @@
-#include <eng/collision.h>
+#include <mist/collision.h>
 
 #include "test.h"
 
@@ -8,7 +8,7 @@
 #include <random>
 #include <string>
 
-using namespace eng;
+using namespace mist;
 
 namespace {
 

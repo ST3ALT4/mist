@@ -1,11 +1,11 @@
 // Public engine API. World space is right-handed with Y up; the ground is the XZ plane.
 #pragma once
 
-#include <eng/animation.h>
-#include <eng/collision.h>
-#include <eng/components.h>
-#include <eng/light.h>
-#include <eng/model.h>
+#include <mist/animation.h>
+#include <mist/collision.h>
+#include <mist/components.h>
+#include <mist/light.h>
+#include <mist/model.h>
 
 #include <SDL3/SDL_scancode.h>
 
@@ -14,7 +14,7 @@
 #include <memory>
 #include <string>
 
-namespace eng {
+namespace mist {
 
 enum class Filter { Nearest, Linear };
 
@@ -101,9 +101,9 @@ public:
     virtual void draw(Engine&, float /*alpha*/) {}
 };
 
-std::unique_ptr<Game> create_game(); // defined by ENG_GAME
+std::unique_ptr<Game> create_game(); // defined by MIST_GAME
 
-} // namespace eng
+} // namespace mist
 
-#define ENG_GAME(Type) \
-    std::unique_ptr<eng::Game> eng::create_game() { return std::make_unique<Type>(); }
+#define MIST_GAME(Type) \
+    std::unique_ptr<mist::Game> mist::create_game() { return std::make_unique<Type>(); }

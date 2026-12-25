@@ -2,9 +2,9 @@
 // these functions; the code that moves characters knows nothing about kinds.
 #pragma once
 
-#include <eng/collision.h>
+#include <mist/collision.h>
 
-namespace eng {
+namespace mist {
 
 struct Aabb {
     vec3 min, max;
@@ -40,4 +40,4 @@ Contact contact(const Solid& solid, const Solid& capsule);
 std::optional<SurfaceHit> ray_hit(const Solid& solid, vec3 origin, vec3 unit_direction, float max_distance);
 bool overlaps(const Solid& a, const Solid& b);
 
-} // namespace eng
+} // namespace mist

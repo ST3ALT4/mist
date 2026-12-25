@@ -1,9 +1,9 @@
 // 3D models: static meshes loaded from glTF files.
 #pragma once
 
-#include <eng/components.h>
+#include <mist/components.h>
 
-namespace eng {
+namespace mist {
 
 // Handle to a loaded model, from Engine::load_model. The default handle is invalid.
 struct Model {
@@ -16,4 +16,4 @@ struct Mesh {
     vec4 color{1}; // linear RGB, multiplied with the model's own colours; alpha only matters to masked materials
 };
 
-} // namespace eng
+} // namespace mist

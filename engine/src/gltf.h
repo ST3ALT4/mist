@@ -3,13 +3,13 @@
 
 #include "assets.h"
 
-#include <eng/eng.h>
+#include <mist/mist.h>
 
 #include <functional>
 #include <string>
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 struct ModelData {
     struct Vertex {
@@ -35,4 +35,4 @@ struct ModelData {
 // broken, or would be drawn wrongly because the engine does not support it.
 ModelData load_gltf(const std::string& path, const std::function<std::vector<uint8_t>(const std::string&)>& read);
 
-} // namespace eng
+} // namespace mist

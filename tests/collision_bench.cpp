@@ -2,7 +2,7 @@
 // Not part of ctest. Build it in Release for numbers that mean something:
 //   cmake -S tests -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release
 //   cmake --build build/bench --target collision_bench
-#include <eng/collision.h>
+#include <mist/collision.h>
 
 #include <algorithm>
 #include <chrono>
@@ -11,7 +11,7 @@
 #include <random>
 #include <vector>
 
-using namespace eng;
+using namespace mist;
 
 int main() {
     using Clock = std::chrono::steady_clock;

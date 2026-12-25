@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace eng;
+using namespace mist;
 
 namespace {
 bool near(float a, float b, float tolerance = 1e-3f) { return std::abs(a - b) < tolerance; }

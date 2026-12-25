@@ -1,6 +1,6 @@
-#include <eng/components.h>
+#include <mist/components.h>
 
-namespace eng {
+namespace mist {
 
 Transform interpolated(World& world, Entity entity, float alpha) {
     const Transform& now = world.get<Transform>(entity);
@@ -11,4 +11,4 @@ Transform interpolated(World& world, Entity entity, float alpha) {
             glm::mix(then.scale, now.scale, alpha)};
 }
 
-} // namespace eng
+} // namespace mist

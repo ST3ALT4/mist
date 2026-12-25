@@ -4,7 +4,7 @@
 
 #include <stdexcept>
 
-namespace eng {
+namespace mist {
 
 static std::string asset_path(const std::string& path) {
 #ifdef __ANDROID__
@@ -41,4 +41,4 @@ Pixels decode_png(const void* data, size_t size, const std::string& name) {
     return out;
 }
 
-} // namespace eng
+} // namespace mist

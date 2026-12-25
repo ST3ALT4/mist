@@ -9,7 +9,7 @@
 
 #include "mesh.spv.h"
 
-namespace eng {
+namespace mist {
 namespace {
 
 // Must match shaders/mesh.slang.
@@ -123,4 +123,4 @@ void MeshPass::draw(VkCommandBuffer cmd, int frame, VkPipeline opaque, VkPipelin
     }
 }
 
-} // namespace eng
+} // namespace mist

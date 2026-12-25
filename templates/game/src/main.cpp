@@ -1,6 +1,6 @@
-#include <eng/eng.h>
+#include <mist/mist.h>
 
-using namespace eng;
+using namespace mist;
 
 class MyGame : public Game {
     Entity hero_;
@@ -23,4 +23,4 @@ public:
     }
 };
 
-ENG_GAME(MyGame)
+MIST_GAME(MyGame)

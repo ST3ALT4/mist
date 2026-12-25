@@ -1,10 +1,10 @@
-#include <eng/eng.h>
+#include <mist/mist.h>
 
 #include <cmath>
 
 #include <glm/gtc/matrix_transform.hpp>
 
-namespace eng {
+namespace mist {
 
 vec3 Camera::forward() const {
     return -vec3(std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw));
@@ -17,4 +17,4 @@ mat4 Camera::view_proj(float aspect) const {
     return proj * glm::lookAt(eye, target, vec3(0, 1, 0));
 }
 
-} // namespace eng
+} // namespace mist

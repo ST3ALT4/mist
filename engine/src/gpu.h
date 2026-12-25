@@ -1,7 +1,7 @@
 // The Vulkan device and the few helpers every render pass needs.
 #pragma once
 
-#include <eng/components.h>
+#include <mist/components.h>
 
 #include <SDL3/SDL.h>
 #include <volk.h>
@@ -10,7 +10,7 @@
 #include <functional>
 #include <string>
 
-namespace eng {
+namespace mist {
 
 inline constexpr int kFramesInFlight = 2;
 
@@ -78,4 +78,4 @@ private:
     VkDebugUtilsMessengerEXT messenger_ = VK_NULL_HANDLE;
 };
 
-} // namespace eng
+} // namespace mist

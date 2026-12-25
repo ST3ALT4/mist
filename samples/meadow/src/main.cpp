@@ -1,11 +1,11 @@
 // Walk around a meadow and collect the coins. Space (or a tap on the right half) jumps.
-#include <eng/eng.h>
+#include <mist/mist.h>
 
 #include <algorithm>
 #include <cmath>
 #include <random>
 
-using namespace eng;
+using namespace mist;
 
 namespace {
 constexpr float kHalfSize = 12.0f;
@@ -89,4 +89,4 @@ public:
     }
 };
 
-ENG_GAME(Meadow)
+MIST_GAME(Meadow)

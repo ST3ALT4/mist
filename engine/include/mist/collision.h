@@ -3,14 +3,14 @@
 // metres and seconds.
 #pragma once
 
-#include <eng/components.h>
+#include <mist/components.h>
 
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 enum class Shape {
     Box,     // turned by the transform's rotation: a tilted box is a ramp
@@ -101,4 +101,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-} // namespace eng
+} // namespace mist

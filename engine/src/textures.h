@@ -3,12 +3,12 @@
 
 #include "gpu.h"
 
-#include <eng/eng.h>
+#include <mist/mist.h>
 
 #include <array>
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 class Textures {
 public:
@@ -38,4 +38,4 @@ private:
     std::vector<Entry> entries_;
 };
 
-} // namespace eng
+} // namespace mist

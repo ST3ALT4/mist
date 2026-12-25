@@ -1,6 +1,6 @@
 #include "pipeline.h"
 
-namespace eng {
+namespace mist {
 
 VkPipeline create_pipeline(const Gpu& gpu, const PipelineDesc& desc) {
     VkPipelineShaderStageCreateInfo stages[2]{};
@@ -96,4 +96,4 @@ VkPipelineLayout create_pipeline_layout(const Gpu& gpu, VkDescriptorSetLayout se
     return layout;
 }
 
-} // namespace eng
+} // namespace mist

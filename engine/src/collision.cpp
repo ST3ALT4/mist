@@ -1,4 +1,4 @@
-#include <eng/collision.h>
+#include <mist/collision.h>
 
 #include "shapes.h"
 
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <tuple>
 
-namespace eng {
+namespace mist {
 
 namespace {
 
@@ -549,4 +549,4 @@ std::vector<Entity> Collision::overlap(const Transform& at, const Collider& shap
     return found;
 }
 
-} // namespace eng
+} // namespace mist

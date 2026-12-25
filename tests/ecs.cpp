@@ -1,11 +1,11 @@
-#include <eng/components.h>
+#include <mist/components.h>
 
 #include "test.h"
 
 #include <map>
 #include <random>
 
-using namespace eng;
+using namespace mist;
 
 namespace {
 struct A { int v = 0; };

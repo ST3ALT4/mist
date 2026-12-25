@@ -1,10 +1,10 @@
-#include <eng/animation.h>
+#include <mist/animation.h>
 
 #include "test.h"
 
 #include <glm/gtc/constants.hpp>
 
-using namespace eng;
+using namespace mist;
 
 namespace {
 constexpr float dt = 1.0f / 60.0f;

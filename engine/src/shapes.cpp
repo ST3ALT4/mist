@@ -4,7 +4,7 @@
 #include <cmath>
 #include <limits>
 
-namespace eng {
+namespace mist {
 
 Solid place(const Transform& t, const Collider& c) {
     const quat rotation = glm::normalize(t.rotation);
@@ -195,4 +195,4 @@ bool overlaps(const Solid& a, const Solid& b) {
     return boxes_overlap(a, b);
 }
 
-} // namespace eng
+} // namespace mist

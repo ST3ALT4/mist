@@ -7,7 +7,7 @@
 #include <array>
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 class Lighting {
 public:
@@ -45,4 +45,4 @@ private:
     bool has_shadows_ = false;
 };
 
-} // namespace eng
+} // namespace mist

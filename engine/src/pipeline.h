@@ -5,7 +5,7 @@
 
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 struct PipelineDesc {
     VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -30,4 +30,4 @@ VkShaderModule create_shader(const Gpu& gpu, const uint32_t* code, size_t bytes)
 VkPipelineLayout create_pipeline_layout(const Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLayout set1,
                                         VkShaderStageFlags push_stages, uint32_t push_bytes);
 
-} // namespace eng
+} // namespace mist

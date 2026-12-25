@@ -1,21 +1,21 @@
 # Engine tests:
 #   cmake -S tests -B build/tests -G Ninja && cmake --build build/tests && ctest --test-dir build/tests
 cmake_minimum_required(VERSION 3.25)
-project(eng_tests LANGUAGES CXX)
+project(mist_tests LANGUAGES CXX)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug)
 endif()
 enable_testing()
-include(../cmake/eng.cmake)
+include(../cmake/mist.cmake)
 
 add_executable(unit main.cpp animation.cpp collision.cpp ecs.cpp gltf.cpp lighting.cpp)
 target_include_directories(unit PRIVATE ../engine/src) # for the parts games do not see
-target_link_libraries(unit PRIVATE eng)
+target_link_libraries(unit PRIVATE mist)
 target_compile_options(unit PRIVATE -Wall -Wextra)
 add_test(NAME unit COMMAND unit)
 
 add_executable(collision_bench EXCLUDE_FROM_ALL collision_bench.cpp) # run by hand
-target_link_libraries(collision_bench PRIVATE eng)
+target_link_libraries(collision_bench PRIVATE mist)
 
 # Runs the samples without a window, losing their surface on the way. Any message
 # from the Vulkan validation layers is a failure.

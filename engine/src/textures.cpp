@@ -3,7 +3,7 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace eng {
+namespace mist {
 
 Textures::Textures(Gpu& gpu) : gpu_(gpu) {
     for (int i = 0; i < 2; ++i) {
@@ -101,4 +101,4 @@ Texture Textures::create(int width, int height, const uint8_t* rgba, Filter filt
     return Texture{uint32_t(entries_.size() - 1)};
 }
 
-} // namespace eng
+} // namespace mist

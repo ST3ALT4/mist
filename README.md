@@ -1,10 +1,8 @@
-# eng
+# mist
 
 A small C++20 / Vulkan 1.3 engine for 2.5D games, driven from the command line.
 Shaders are written in Slang. Any editor works: builds emit `compile_commands.json`
 for clangd.
-
-`eng` is a placeholder name.
 
 ## Setup
 
@@ -12,19 +10,19 @@ Needs CMake 3.25+, Ninja, Git, `slangc` and a C++20 compiler. On Arch, also inst
 `vulkan-validation-layers`; debug builds turn them on when present.
 
     cmake -S . -B build -G Ninja && cmake --build build
-    ln -s "$PWD/build/eng" ~/.local/bin/eng
-    eng doctor
+    ln -s "$PWD/build/mist" ~/.local/bin/mist
+    mist doctor
 
 The first game build clones pinned dependencies into `third_party/`.
 
 ## Use
 
-    eng new mygame && cd mygame
-    eng run                 # debug build, then run
-    eng run --release
-    eng run -- --gpu intel  # options after -- go to the game
+    mist new mygame && cd mygame
+    mist run                 # debug build, then run
+    mist run --release
+    mist run -- --gpu intel  # options after -- go to the game
 
-In Neovim, `:set makeprg=eng\ build` makes `:make` fill the quickfix list.
+In Neovim, `:set makeprg=mist\ build` makes `:make` fill the quickfix list.
 
 Every game accepts these development options:
 
@@ -122,12 +120,12 @@ and casts no shadow. Neither do `blend` and `Ground` sprites.
 
 | Path | Contents |
 | --- | --- |
-| `engine/include/eng/eng.h` | the public API: start reading here |
-| `engine/include/eng/ecs.h` | entities and components (`World`) |
-| `engine/include/eng/components.h` | components the engine understands |
-| `engine/include/eng/animation.h` | sprite sheet animation |
-| `engine/include/eng/collision.h` | colliders, characters, triggers and queries |
-| `engine/include/eng/model.h`, `light.h` | models, the sun and point lights |
+| `engine/include/mist/mist.h` | the public API: start reading here |
+| `engine/include/mist/ecs.h` | entities and components (`World`) |
+| `engine/include/mist/components.h` | components the engine understands |
+| `engine/include/mist/animation.h` | sprite sheet animation |
+| `engine/include/mist/collision.h` | colliders, characters, triggers and queries |
+| `engine/include/mist/model.h`, `light.h` | models, the sun and point lights |
 | `engine/src/app.cpp` | loop, input, lifecycle |
 | `engine/src/collision.cpp`, `shapes.cpp` | moving characters; the geometry of each shape |
 | `engine/src/renderer.cpp` | puts a frame together from the passes |
@@ -136,9 +134,9 @@ and casts no shadow. Neither do `blend` and `Ground` sprites.
 | `engine/src/gltf.cpp`, `assets.cpp` | reading glTF, files and PNGs |
 | `engine/src/gpu.cpp`, `swapchain.cpp`, `textures.cpp` | Vulkan device, window images, textures |
 | `engine/shaders/` | Slang shaders, compiled into the library; `lighting.slang` is shared |
-| `cmake/eng.cmake` | `eng_add_game()`, used by games |
-| `tools/cli/` | the `eng` command |
-| `templates/game/` | what `eng new` copies |
+| `cmake/mist.cmake` | `mist_add_game()`, used by games |
+| `tools/cli/` | the `mist` command |
+| `templates/game/` | what `mist new` copies |
 | `samples/meadow/` | example game made of sprites |
 | `samples/playground/` | example of animation and collision; `make_assets.py` draws its textures |
 | `samples/diorama/` | example 3D scene; `make_scene.py` writes its model |

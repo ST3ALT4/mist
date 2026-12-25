@@ -5,7 +5,7 @@
 
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 class Swapchain {
 public:
@@ -30,4 +30,4 @@ private:
     Gpu& gpu_;
 };
 
-} // namespace eng
+} // namespace mist

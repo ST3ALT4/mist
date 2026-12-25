@@ -1,12 +1,12 @@
 // A small 3D scene at dusk with a sprite walking in it. Space jumps, Q and E turn the
 // camera, N switches between dusk and day.
-#include <eng/eng.h>
+#include <mist/mist.h>
 
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
-using namespace eng;
+using namespace mist;
 
 namespace {
 constexpr vec3 kStart{-1.5f, 0, 2.5f};
@@ -120,4 +120,4 @@ public:
     }
 };
 
-ENG_GAME(Diorama)
+MIST_GAME(Diorama)

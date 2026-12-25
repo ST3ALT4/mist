@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 void check(VkResult result, const char* what) {
     if (result < 0) throw std::runtime_error(std::string(what) + " failed: VkResult " + std::to_string(result));
@@ -73,7 +73,7 @@ void Gpu::create_instance() {
         VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     debug.pfnUserCallback = on_message;
 
-#ifdef ENG_VALIDATION
+#ifdef MIST_VALIDATION
     constexpr const char* kLayer = "VK_LAYER_KHRONOS_validation";
     uint32_t n = 0;
     vkEnumerateInstanceLayerProperties(&n, nullptr);
@@ -89,7 +89,7 @@ void Gpu::create_instance() {
 #endif
 
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    app.pEngineName = "eng";
+    app.pEngineName = "mist";
     app.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     info.pNext = layers.empty() ? nullptr : &debug;
@@ -329,4 +329,4 @@ void Gpu::run_now(const std::function<void(VkCommandBuffer)>& record) {
     vkDestroyCommandPool(device, pool, nullptr);
 }
 
-} // namespace eng
+} // namespace mist

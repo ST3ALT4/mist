@@ -7,7 +7,7 @@
 #include <map>
 #include <stdexcept>
 
-using namespace eng;
+using namespace mist;
 
 namespace {
 

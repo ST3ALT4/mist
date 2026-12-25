@@ -20,7 +20,7 @@
 #pragma GCC diagnostic pop
 #endif
 
-namespace eng {
+namespace mist {
 namespace {
 
 const char* describe(cgltf_result result) {
@@ -235,4 +235,4 @@ ModelData load_gltf(const std::string& path, const std::function<std::vector<uin
     return Loader(path, read).load();
 }
 
-} // namespace eng
+} // namespace mist

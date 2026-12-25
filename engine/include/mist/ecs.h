@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 // The generation tells a live entity from a dead one whose index was reused.
 struct Entity {
@@ -210,4 +210,4 @@ private:
     int loops_ = 0;
 };
 
-} // namespace eng
+} // namespace mist

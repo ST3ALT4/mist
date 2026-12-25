@@ -1,4 +1,4 @@
-#include <eng/animation.h>
+#include <mist/animation.h>
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 
 #include <glm/gtc/constants.hpp>
 
-namespace eng {
+namespace mist {
 
 std::vector<vec4> grid_frames(int columns, int rows, int first, int count) {
     if (columns < 1 || rows < 1 || first < 0 || count < 0 || first + count > columns * rows)
@@ -57,4 +57,4 @@ void animate(World& world, float dt) {
     });
 }
 
-} // namespace eng
+} // namespace mist

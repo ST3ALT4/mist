@@ -1,11 +1,11 @@
-include("${ENG_SDK}/cmake/deps.cmake")
+include("${MIST_SDK}/cmake/deps.cmake")
 
 find_program(SLANGC slangc HINTS /opt/slang/bin "$ENV{VULKAN_SDK}/bin" REQUIRED)
 
 # Compiles shaders/<name>.slang into <name>.spv.h, which defines <name>_spv.
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(shader_headers)
-function(eng_shader name)
+function(mist_shader name)
   set(out "${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}.spv.h")
   add_custom_command(
     OUTPUT "${out}"
@@ -19,10 +19,10 @@ function(eng_shader name)
     VERBATIM)
   set(shader_headers ${shader_headers} "${out}" PARENT_SCOPE)
 endfunction()
-eng_shader(mesh)
-eng_shader(sprite)
+mist_shader(mesh)
+mist_shader(sprite)
 
-add_library(eng STATIC
+add_library(mist STATIC
   src/animation.cpp
   src/app.cpp
   src/assets.cpp
@@ -42,14 +42,14 @@ add_library(eng STATIC
   src/textures.cpp
   src/vk_impl.cpp
   ${shader_headers})
-target_compile_features(eng PUBLIC cxx_std_20)
-target_include_directories(eng PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/shaders")
-target_include_directories(eng SYSTEM PUBLIC "${GLM_DIR}")
-target_include_directories(eng SYSTEM PRIVATE "${VKH_DIR}/include" "${VOLK_DIR}" "${VMA_DIR}/include" "${CGLTF_DIR}")
-target_compile_definitions(eng
+target_compile_features(mist PUBLIC cxx_std_20)
+target_include_directories(mist PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+target_include_directories(mist SYSTEM PUBLIC "${GLM_DIR}")
+target_include_directories(mist SYSTEM PRIVATE "${VKH_DIR}/include" "${VOLK_DIR}" "${VMA_DIR}/include" "${CGLTF_DIR}")
+target_compile_definitions(mist
   PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE
-  PRIVATE VK_NO_PROTOTYPES $<$<CONFIG:Debug>:ENG_VALIDATION>)
-target_link_libraries(eng PUBLIC SDL3::SDL3 PRIVATE ${CMAKE_DL_LIBS})
+  PRIVATE VK_NO_PROTOTYPES $<$<CONFIG:Debug>:MIST_VALIDATION>)
+target_link_libraries(mist PUBLIC SDL3::SDL3 PRIVATE ${CMAKE_DL_LIBS})
 if(NOT MSVC)
-  target_compile_options(eng PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+  target_compile_options(mist PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 endif()

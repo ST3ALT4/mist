@@ -1,11 +1,11 @@
 // Sprite sheet animation: a Clip lists frames, an Animation plays it on an entity's Sprite.
 #pragma once
 
-#include <eng/components.h>
+#include <mist/components.h>
 
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 struct Clip {
     Texture texture{};
@@ -50,4 +50,4 @@ int facing_view(vec3 direction, float camera_yaw, int count);
 // The engine calls this after each Game::update and collision step.
 void animate(World& world, float dt);
 
-} // namespace eng
+} // namespace mist

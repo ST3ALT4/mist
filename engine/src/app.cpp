@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 Texture Engine::load_texture(const std::string& path, Filter filter) {
     const std::vector<uint8_t> file = read_asset(path);
@@ -31,7 +31,7 @@ void Engine::draw(const Transform& transform, const PointLight& light) { rendere
 namespace app {
 namespace {
 
-// Development flags, usable with any game: eng run -- --frames 60 --screenshot out.png
+// Development flags, usable with any game: mist run -- --frames 60 --screenshot out.png
 struct Options {
     long frames = 0;        // exit after this many frames, one update each; 0 = run normally
     std::string screenshot; // save the last of those frames
@@ -278,4 +278,4 @@ void quit(void* state) {
 }
 
 } // namespace app
-} // namespace eng
+} // namespace mist

@@ -1,14 +1,14 @@
 // A small level to walk about in: walls, a ramp, steps, a low roof, a moving
 // platform and gems. Space (or a tap on the right half) jumps, Q and E turn the
 // camera. Until the first input the hero walks round by itself.
-#include <eng/eng.h>
+#include <mist/mist.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <vector>
 
-using namespace eng;
+using namespace mist;
 
 namespace {
 
@@ -215,4 +215,4 @@ public:
     }
 };
 
-ENG_GAME(Playground)
+MIST_GAME(Playground)

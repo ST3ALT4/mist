@@ -7,7 +7,7 @@
 
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 class MeshPass {
 public:
@@ -56,4 +56,4 @@ private:
     std::vector<Item> items_;
 };
 
-} // namespace eng
+} // namespace mist

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(diorama LANGUAGES CXX)
 
-# ENG_SDK is passed in by `eng build`.
-include("${ENG_SDK}/cmake/eng.cmake")
-eng_add_game(diorama src/main.cpp)
+# MIST_SDK is passed in by `mist build`.
+include("${MIST_SDK}/cmake/mist.cmake")
+mist_add_game(diorama src/main.cpp)

@@ -7,7 +7,7 @@
 #include <array>
 #include <vector>
 
-namespace eng {
+namespace mist {
 
 class SpritePass {
 public:
@@ -58,4 +58,4 @@ private:
     std::vector<Batch> shadow_batches_;
 };
 
-} // namespace eng
+} // namespace mist

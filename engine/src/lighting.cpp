@@ -3,7 +3,7 @@
 #include <cstring>
 #include <iterator>
 
-namespace eng {
+namespace mist {
 namespace {
 
 constexpr int kShadowMapSize = 2048;
@@ -149,4 +149,4 @@ void Lighting::end_shadows(VkCommandBuffer cmd) const {
             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
 }
 
-} // namespace eng
+} // namespace mist

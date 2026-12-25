@@ -2,7 +2,7 @@
 
 #include <stdexcept>
 
-namespace eng {
+namespace mist {
 
 Renderer::Renderer(SDL_Window* window, vec3 clear_color, const std::string& gpu)
     : gpu_(window, gpu), swapchain_(gpu_), textures_(gpu_), lighting_(gpu_),
@@ -234,4 +234,4 @@ void Renderer::save_capture(const Buffer& readback) {
     capture_path_.clear();
 }
 
-} // namespace eng
+} // namespace mist

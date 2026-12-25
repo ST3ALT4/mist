@@ -113,9 +113,9 @@ public:
     // touches, then sets the Sprite of every Animation.
     virtual void update(Engine&) {}
     // Runs once per displayed frame, before the engine draws every entity that has
-    // a Transform and a Sprite, Mesh or PointLight. Move the camera and draw the UI here. `alpha` in [0, 1) is how far
-    // time has moved from the previous update to the current one: pass it to
-    // interpolated() to find where an entity is drawn.
+    // a Transform and a Sprite, Mesh or PointLight. Move the camera and draw the UI here.
+    // `alpha` in [0, 1) is how far time has moved from the previous update to the
+    // current one: pass it to interpolated() to find where an entity is drawn.
     virtual void draw(Engine&, float /*alpha*/) {}
 };
 

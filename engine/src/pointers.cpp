@@ -160,7 +160,9 @@ void Pointers::end_update(Input& input) {
 
 Pointers::Look Pointers::add_button(uint64_t name, const Rect& rect) {
     // Buttons with the same name are told apart by their order. 0 means a panel.
-    auto taken = [&] { return std::any_of(next_.begin(), next_.end(), [&](const Area& a) { return a.button == name; }); };
+    auto taken = [&] {
+        return std::any_of(next_.begin(), next_.end(), [&](const Area& a) { return a.button == name; });
+    };
     while (!name || taken()) name = name * 31 + 1;
     next_.push_back({name, rect});
 

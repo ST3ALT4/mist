@@ -25,7 +25,8 @@ bool GlyphAtlas::allocate(glm::ivec2 size, glm::ivec2& at) {
     for (Shelf& s : shelves_)
         if (s.height >= size.y && s.used + size.x <= size_ && (!best || s.height < best->height)) best = &s;
     const int top = shelves_.back().y + shelves_.back().height;
-    if ((!best || best->height > size.y * 3 / 2) && top + size.y <= size_) best = &shelves_.emplace_back(top, size.y, 0);
+    if ((!best || best->height > size.y * 3 / 2) && top + size.y <= size_)
+        best = &shelves_.emplace_back(top, size.y, 0);
     if (!best) return false;
     at = {best->used, best->y};
     best->used += size.x;

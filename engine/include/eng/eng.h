@@ -2,6 +2,7 @@
 #pragma once
 
 #include <eng/animation.h>
+#include <eng/collision.h>
 #include <eng/components.h>
 
 #include <SDL3/SDL_scancode.h>
@@ -53,6 +54,7 @@ class Renderer;
 class Engine {
 public:
     World world;
+    Collision collision{world};
     Camera camera;
     Input input;
 
@@ -81,7 +83,8 @@ public:
     virtual void configure(Config&) {}
     virtual void init(Engine&) {}
     // Runs at a fixed 60 Hz whatever the display's refresh rate. After it returns,
-    // and in the same step, the engine sets the Sprite of every Animation.
+    // and in the same step, the engine moves every Character, then finds the
+    // touches, then sets the Sprite of every Animation.
     virtual void update(Engine&) {}
     // Runs once per displayed frame, before the engine draws every entity that has
     // a Transform and a Sprite. Move the camera here. `alpha` in [0, 1) is how far

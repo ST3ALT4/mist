@@ -152,6 +152,7 @@ void step(App& app) {
     World& world = app.engine->world;
     world.each<Transform>([&](Entity e, Transform& t) { world.add(e, Previous{t}); });
     app.game->update(*app.engine);
+    app.engine->collision.step(Game::dt);
     animate(world, Game::dt);
     // Cleared per update, not per frame, so a press is seen exactly once even
     // when a frame runs zero or several updates.
@@ -199,6 +200,7 @@ SDL_AppResult init(void** state, int argc, char** argv) {
         app->renderer = std::make_unique<Renderer>(app->window, config.clear_color, app->options.gpu);
         app->engine = std::make_unique<Engine>(*app->renderer);
         app->game->init(*app->engine);
+        app->engine->collision.refresh(); // so that the first update can already ask about the level
         app->last_ns = SDL_GetTicksNS();
         return SDL_APP_CONTINUE;
     });

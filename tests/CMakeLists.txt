@@ -8,10 +8,13 @@ endif()
 enable_testing()
 include(../cmake/eng.cmake)
 
-add_executable(unit main.cpp animation.cpp ecs.cpp)
+add_executable(unit main.cpp animation.cpp collision.cpp ecs.cpp)
 target_link_libraries(unit PRIVATE eng)
 target_compile_options(unit PRIVATE -Wall -Wextra)
 add_test(NAME unit COMMAND unit)
+
+add_executable(collision_bench EXCLUDE_FROM_ALL collision_bench.cpp) # run by hand
+target_link_libraries(collision_bench PRIVATE eng)
 
 # Runs the sample without a window, losing its surface on the way. Any message
 # from the Vulkan validation layers is a failure.

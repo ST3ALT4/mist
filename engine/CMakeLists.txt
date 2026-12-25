@@ -17,9 +17,11 @@ add_custom_command(
 add_library(eng STATIC
   src/animation.cpp
   src/app.cpp
+  src/collision.cpp
   src/components.cpp
   src/gpu.cpp
   src/renderer.cpp
+  src/shapes.cpp
   src/sprite_pass.cpp
   src/swapchain.cpp
   src/textures.cpp

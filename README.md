@@ -34,8 +34,9 @@ Every game accepts these development options:
 | `--suspend-every N` | destroy and rebuild the window surface, as phones do in the background |
 | `--gpu NAME` | use the GPU whose name contains NAME |
 | `--stats` | log the frame rate every second |
+| `--record F.wav` | write what the game would play to a file, 1/60 s per update, and stay silent |
 
-Set `SDL_VIDEODRIVER=offscreen` to run without a window (works on Mesa drivers).
+Set `SDL_VIDEODRIVER=offscreen` to run without a window or sound (works on Mesa drivers).
 
 ## Android
 
@@ -99,6 +100,7 @@ sets takes effect at once and what it reads is the outcome of the update before:
 2. characters move, one after the other
 3. touches are found
 4. animations set their sprites
+5. sounds move with their entities
 
 It is not a physics simulation: nothing but characters moves by itself, and characters
 do not push things. Triggers look at where things are after each update, so something
@@ -131,6 +133,33 @@ face, and their shadow is that of a card turned to the sun. `Ground` and `Fixed`
 are lit as the flat surfaces they are. `Sprite{.lit = false}` keeps a sprite's own colours
 and casts no shadow. Neither do `blend` and `Ground` sprites.
 
+## Sound
+
+WAV, MP3 and FLAC files work. Sounds are decoded when loaded, for playing many at once;
+music is kept compressed and decoded as it plays:
+
+    Sound jump = engine.audio.load_sound("jump.wav");
+    Music night = engine.audio.load_music("night.flac");
+
+    engine.audio.play(jump, {.volume = 0.6f});
+    engine.audio.play_at(splash, {4, 0, -2});
+    engine.audio.play_music(night);            // fades over from what was playing
+    engine.audio.music_volume = 0.5f;          // also master_volume, effects_volume
+
+A `SoundSource` component plays from its entity, follows it, and stops when it goes:
+
+    world.create(Transform{.position = {0, 2, 0}}, SoundSource{.sound = hum, .max_distance = 9});
+
+`play()` returns a `Voice` for stopping, pausing or changing that one sound; using it after
+the sound has ended does nothing. `pause_effects()` is for pause menus. Sounds in the world
+are heard from the camera's target, facing as the camera does, and by default fall silent at
+30 metres; set `audio.listener` to hear from somewhere else.
+
+At most 32 sounds play at once. One more replaces the quietest, or is not played if it is
+the quietest itself. The mix is not limited: many loud sounds together will distort, so
+leave some room. On Android the sound device is released while the game is in the
+background. Without a usable device the game runs on in silence.
+
 ## Tests
 
     cmake -S tests -B build/tests -G Ninja && cmake --build build/tests
@@ -145,12 +174,14 @@ and casts no shadow. Neither do `blend` and `Ground` sprites.
 | `engine/include/mist/components.h` | components the engine understands |
 | `engine/include/mist/animation.h` | sprite sheet animation |
 | `engine/include/mist/collision.h` | colliders, characters, triggers and queries |
+| `engine/include/mist/audio.h` | sounds and music |
 | `engine/include/mist/model.h`, `light.h` | models, the sun and point lights |
 | `engine/src/app.cpp` | loop, input, lifecycle |
 | `engine/src/collision.cpp`, `shapes.cpp` | moving characters; the geometry of each shape |
 | `engine/src/renderer.cpp` | puts a frame together from the passes |
 | `engine/src/sprite_pass.cpp`, `mesh_pass.cpp` | draw sprites and models |
 | `engine/src/lighting.cpp`, `light_math.cpp` | light data and the shadow map; fitting it and picking lights |
+| `engine/src/audio.cpp`, `audio_output.cpp` | what plays and how loud; the device, or a file |
 | `engine/src/gltf.cpp`, `assets.cpp` | reading glTF, files and PNGs |
 | `engine/src/gpu.cpp`, `swapchain.cpp`, `textures.cpp` | Vulkan device, window images, textures |
 | `engine/shaders/` | Slang shaders, compiled into the library; `lighting.slang` is shared |
@@ -159,12 +190,13 @@ and casts no shadow. Neither do `blend` and `Ground` sprites.
 | `tools/cli/` | the `mist` command |
 | `templates/game/` | what `mist new` copies |
 | `samples/meadow/` | example game made of sprites |
-| `samples/playground/` | example of animation and collision; `make_assets.py` draws its textures |
-| `samples/diorama/` | example 3D scene; `make_scene.py` writes its model |
+| `samples/playground/` | example of animation and collision; `make_assets.py` makes its textures and sounds |
+| `samples/diorama/` | example 3D scene; `make_scene.py` writes its model, `make_sounds.py` its sounds |
 | `tests/` | unit tests, a benchmark of collision, and runs of the samples checked by the Vulkan validation layers |
 
 ## Status
 
 Works on Linux. The Windows code paths are untested. Android works on the one phone
-tried so far (Adreno 810, Android 17), without release signing. No audio, text,
-collision with 3D models or custom game shaders yet.
+tried so far (Adreno 810, Android 17), without release signing. Sound is
+checked by measuring it, not yet by ear. No text, collision with 3D models or custom
+game shaders yet.

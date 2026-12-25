@@ -3,6 +3,7 @@
 
 #include "gpu.h"
 
+#include <initializer_list>
 #include <vector>
 
 namespace mist {
@@ -26,8 +27,8 @@ VkPipeline create_pipeline(const Gpu& gpu, const PipelineDesc& desc);
 
 VkShaderModule create_shader(const Gpu& gpu, const uint32_t* code, size_t bytes);
 
-// Sets 0 and 1, and the push constants, which start at 0.
-VkPipelineLayout create_pipeline_layout(const Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLayout set1,
+// The sets from 0 up, and the push constants, which start at 0.
+VkPipelineLayout create_pipeline_layout(const Gpu& gpu, std::initializer_list<VkDescriptorSetLayout> sets,
                                         VkShaderStageFlags push_stages, uint32_t push_bytes);
 
 } // namespace mist

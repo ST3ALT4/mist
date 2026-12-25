@@ -6,7 +6,8 @@ namespace mist {
 
 Renderer::Renderer(SDL_Window* window, vec3 clear_color, const std::string& gpu)
     : gpu_(window, gpu), swapchain_(gpu_), textures_(gpu_), lighting_(gpu_),
-      meshes_(gpu_, textures_, lighting_), sprites_(gpu_, textures_, lighting_), clear_color_(clear_color) {
+      meshes_(gpu_, textures_, lighting_), sprites_(gpu_, textures_, lighting_), overlay_(gpu_, textures_),
+      clear_color_(clear_color) {
     create_frames();
 }
 
@@ -60,6 +61,7 @@ void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const Buffer* r
         sprites_.draw_shadows(cmd, frame_index_);
     }
     lighting_.end_shadows(cmd);
+    overlay_.upload(cmd, frame_index_);
 
     constexpr auto kColorStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     constexpr auto kDepthStage =
@@ -98,6 +100,7 @@ void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const Buffer* r
     meshes_.draw(cmd, frame_index_);
     sprites_.draw_opaque(cmd, frame_index_);
     sprites_.draw_blended(cmd, frame_index_);
+    overlay_.draw(cmd, frame_index_);
     vkCmdEndRendering(cmd);
 
     VkImageLayout layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -128,7 +131,7 @@ void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const Buffer* r
     check(vkEndCommandBuffer(cmd), "vkEndCommandBuffer");
 }
 
-bool Renderer::render(const Camera& camera, const Sun& sun) {
+bool Renderer::render(const Camera& camera, const Sun& sun, std::span<const OverlayItem> overlay, const Fonts& fonts) {
     struct ClearSubmitted {
         Renderer& r;
         ~ClearSubmitted() {
@@ -173,6 +176,7 @@ bool Renderer::render(const Camera& camera, const Sun& sun) {
     const float aspect = float(swapchain_.extent.width) / float(swapchain_.extent.height);
     lighting_.prepare(camera, aspect, sun, frame_index_);
     sprites_.prepare(camera, sun, frame_index_);
+    overlay_.prepare(overlay, fonts, swapchain_.extent, frame_index_);
     check(vkResetCommandPool(gpu_.device, frame.pool, 0), "vkResetCommandPool");
     record(frame.cmd, image_index, readback.handle ? &readback : nullptr);
 

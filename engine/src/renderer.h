@@ -3,6 +3,7 @@
 
 #include "lighting.h"
 #include "mesh_pass.h"
+#include "overlay_pass.h"
 #include "sprite_pass.h"
 #include "swapchain.h"
 #include "textures.h"
@@ -26,9 +27,9 @@ public:
     void submit(const Transform& transform, const Sprite& sprite) { sprites_.submit(transform, sprite); }
     void submit(const Transform& transform, const Mesh& mesh) { meshes_.submit(transform, mesh); }
     void submit(const Transform& transform, const PointLight& light) { lighting_.submit(transform.position, light); }
-    // Draws and clears what was submitted. Returns false if no frame was shown
+    // Draws and clears what was submitted, with the overlay on top. Returns false if no frame was shown
     // (minimised, suspended, or the swapchain was being rebuilt).
-    bool render(const Camera& camera, const Sun& sun);
+    bool render(const Camera& camera, const Sun& sun, std::span<const OverlayItem> overlay, const Fonts& fonts);
 
     // Mobile systems destroy the window surface while the app is in the background.
     void suspend();
@@ -57,6 +58,7 @@ private:
     Lighting lighting_;
     MeshPass meshes_;
     SpritePass sprites_;
+    OverlayPass overlay_;
 
     vec3 clear_color_;
     bool stale_ = true; // the swapchain must be rebuilt

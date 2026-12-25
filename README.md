@@ -35,6 +35,8 @@ Every game accepts these development options:
 | `--gpu NAME` | use the GPU whose name contains NAME |
 | `--stats` | log the frame rate every second |
 | `--record F.wav` | write what the game would play to a file, 1/60 s per update, and stay silent |
+| `--size WxH` | open a window of this size, such as `2392x1080` to see what a phone shows |
+| `--touch` | show the touch controls, and let the mouse act as a finger |
 
 Set `SDL_VIDEODRIVER=offscreen` to run without a window or sound (works on Mesa drivers).
 
@@ -160,6 +162,43 @@ the quietest itself. The mix is not limited: many loud sounds together will dist
 leave some room. On Android the sound device is released while the game is in the
 background. Without a usable device the game runs on in silence.
 
+## Text and UI
+
+`engine.ui` draws text, images, boxes and buttons over the scene. Nothing is kept from frame
+to frame: call it for all that should be seen in every `Game::draw`, after setting the camera.
+
+    engine.load_font("DejaVuSans.ttf");            // in init; the first font is the default
+
+    Ui& ui = engine.ui;                            // in draw
+    ui.text("Score " + std::to_string(score), {Anchor::TopLeft, {20, 20}}, {.size = 34, .outline = 2.5f});
+    if (ui.button("Play again", {Anchor::Center, {0, 60}}, {260, 80})) restart();
+    if (auto at = engine.to_ui(head)) ui.text("Bob", {*at, Anchor::Bottom}); // a name tag
+
+Sizes are in UI units: the screen is 720 of them high on every device, and more in windows
+narrower than 4:3. `ui.scale` makes everything larger. An `Anchor` pins things to the nine
+points of the safe area, which leaves out the camera cutout and the strips where Android
+takes swipes; the scene still fills the whole screen. Colours are linear, as everywhere.
+
+Text is UTF-8. Letters are drawn when first needed, at the exact size in pixels they are shown
+at, so they stay sharp in any window. Latin, Greek and Cyrillic work with a font that has them;
+scripts that join or reorder letters, such as Arabic and Hindi, do not.
+
+A press belongs to what was on the screen when it began. If that is a button, the game and the
+touch controls never hear of it. It counts as a click when it is let go on the same button, and
+the click waits until `button()` is called, so call it from `draw`, which runs once per frame,
+rather than from `update`, which may run several times or not at all.
+
+## Touch
+
+On a phone the player sees a stick at the lower left, which moves to where the thumb lands,
+and a button at the lower right. They give `input.move` and `input.action`, as WASD and Space do,
+and hide while a keyboard or mouse is used. `engine.controls` changes them or turns them off:
+
+    engine.controls.action_label = "Jump";
+    engine.controls.stick = false;
+
+`input.pointers` lists all other fingers, and the mouse, in UI units and in pixels.
+
 ## Tests
 
     cmake -S tests -B build/tests -G Ninja && cmake --build build/tests
@@ -176,10 +215,15 @@ background. Without a usable device the game runs on in silence.
 | `engine/include/mist/collision.h` | colliders, characters, triggers and queries |
 | `engine/include/mist/audio.h` | sounds and music |
 | `engine/include/mist/model.h`, `light.h` | models, the sun and point lights |
-| `engine/src/app.cpp` | loop, input, lifecycle |
+| `engine/include/mist/ui.h`, `font.h` | text, images and buttons on the screen |
+| `engine/include/mist/pointer.h` | fingers, the mouse and the touch controls |
+| `engine/src/app.cpp` | loop, lifecycle |
+| `engine/src/input.cpp`, `pointers.cpp` | keys, fingers and the mouse; who a press belongs to |
 | `engine/src/collision.cpp`, `shapes.cpp` | moving characters; the geometry of each shape |
 | `engine/src/renderer.cpp` | puts a frame together from the passes |
 | `engine/src/sprite_pass.cpp`, `mesh_pass.cpp` | draw sprites and models |
+| `engine/src/ui.cpp`, `overlay_pass.cpp` | what the UI consists of; drawing it |
+| `engine/src/text.cpp`, `glyph_atlas.cpp` | fonts and layout; the image that holds the letters |
 | `engine/src/lighting.cpp`, `light_math.cpp` | light data and the shadow map; fitting it and picking lights |
 | `engine/src/audio.cpp`, `audio_output.cpp` | what plays and how loud; the device, or a file |
 | `engine/src/gltf.cpp`, `assets.cpp` | reading glTF, files and PNGs |
@@ -192,11 +236,11 @@ background. Without a usable device the game runs on in silence.
 | `samples/meadow/` | example game made of sprites |
 | `samples/playground/` | example of animation and collision; `make_assets.py` makes its textures and sounds |
 | `samples/diorama/` | example 3D scene; `make_scene.py` writes its model, `make_sounds.py` its sounds |
-| `tests/` | unit tests, a benchmark of collision, and runs of the samples checked by the Vulkan validation layers |
+| `tests/` | unit tests, a benchmark of collision, and runs of the samples and a UI test game checked by the Vulkan validation layers |
 
 ## Status
 
 Works on Linux. The Windows code paths are untested. Android works on the one phone
-tried so far (Adreno 810, Android 17), without release signing. Sound is
-checked by measuring it, not yet by ear. No text, collision with 3D models or custom
-game shaders yet.
+tried so far (Adreno 810, Android 17), without release signing. Sound is checked by
+measuring it, not yet by ear. Buttons need a finger or the mouse: keys and gamepads
+cannot reach them. No text input, collision with 3D models or custom game shaders yet.

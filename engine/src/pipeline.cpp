@@ -82,13 +82,12 @@ VkShaderModule create_shader(const Gpu& gpu, const uint32_t* code, size_t bytes)
     return module;
 }
 
-VkPipelineLayout create_pipeline_layout(const Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLayout set1,
+VkPipelineLayout create_pipeline_layout(const Gpu& gpu, std::initializer_list<VkDescriptorSetLayout> sets,
                                         VkShaderStageFlags push_stages, uint32_t push_bytes) {
-    const VkDescriptorSetLayout sets[] = {set0, set1};
     const VkPushConstantRange push{push_stages, 0, push_bytes};
     VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-    info.setLayoutCount = 2;
-    info.pSetLayouts = sets;
+    info.setLayoutCount = uint32_t(sets.size());
+    info.pSetLayouts = sets.begin();
     info.pushConstantRangeCount = push_bytes ? 1 : 0;
     info.pPushConstantRanges = &push;
     VkPipelineLayout layout;

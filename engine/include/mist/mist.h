@@ -7,13 +7,17 @@
 #include <mist/components.h>
 #include <mist/light.h>
 #include <mist/model.h>
+#include <mist/pointer.h>
+#include <mist/ui.h>
 
 #include <SDL3/SDL_scancode.h>
 
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace mist {
 
@@ -29,14 +33,21 @@ struct Camera {
 
     vec3 forward() const;
     mat4 view_proj(float aspect) const;
+    // Where a point in the world is on a screen of this size, from its top left. That may
+    // be off the screen. Nothing if the point is behind the camera.
+    std::optional<vec2> to_screen(vec3 point, vec2 size) const;
 };
 
 struct Input {
-    // Movement with length <= 1; x is right, y is up. WASD, arrow keys, or
-    // dragging a finger (or the mouse) on the left half of the screen.
+    // Movement with length <= 1; x is right, y is up. WASD, arrow keys, or the
+    // stick on touch screens.
     vec2 move{0};
-    // Space, or a tap on the right half. True for one update.
+    // Space, or the button on touch screens. True for one update.
     bool action = false;
+    // Fingers and the mouse, without those that started on a button or a touch control:
+    // these never get here. The mouse is listed while it is over the window.
+    std::vector<Pointer> pointers;
+    bool touch = false; // the player last used a finger, not the keyboard or mouse
 
     bool down(SDL_Scancode key) const { return down_[key]; }
     bool pressed(SDL_Scancode key) const { return pressed_[key]; } // true for one update
@@ -62,6 +73,8 @@ public:
     Sun sun;
     Input input;
     Audio audio;
+    TouchControls controls;
+    Ui ui; // for Game::draw
 
     // Loads a PNG, relative to the game's assets/ directory.
     Texture load_texture(const std::string& path, Filter filter = Filter::Nearest);
@@ -70,11 +83,16 @@ public:
     // Loads a static model from a .glb or .gltf file in assets/, with its textures.
     // Throws if the file needs something the engine does not support.
     Model load_model(const std::string& path);
+    // Loads a .ttf from assets/. The first one is used wherever no font is named.
+    Font load_font(const std::string& path);
 
     // Draws something that is not an entity, for one frame. Call from Game::draw.
     void draw(const Transform& transform, const Sprite& sprite);
     void draw(const Transform& transform, const Mesh& mesh);
     void draw(const Transform& transform, const PointLight& light);
+    // Where a point in the world is on the screen, in UI units, to put a name or a number
+    // there. Set the camera first. Nothing if the point is behind the camera.
+    std::optional<vec2> to_ui(vec3 point) const { return camera.to_screen(point, ui.size()); }
     void quit() { quit_ = true; }
 
     explicit Engine(Renderer& renderer);
@@ -97,9 +115,9 @@ public:
     // touches, then sets the Sprite of every Animation, then moves the sounds.
     virtual void update(Engine&) {}
     // Runs once per displayed frame, before the engine draws every entity that has
-    // a Transform and a Sprite, Mesh or PointLight. Move the camera here. `alpha` in [0, 1) is how far
-    // time has moved from the previous update to the current one: pass it to
-    // interpolated() to find where an entity is drawn.
+    // a Transform and a Sprite, Mesh or PointLight. Move the camera and draw the UI here.
+    // `alpha` in [0, 1) is how far time has moved from the previous update to the
+    // current one: pass it to interpolated() to find where an entity is drawn.
     virtual void draw(Engine&, float /*alpha*/) {}
 };
 

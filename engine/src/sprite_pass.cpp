@@ -14,7 +14,7 @@ namespace mist {
 
 SpritePass::SpritePass(Gpu& gpu, Textures& textures, const Lighting& lighting)
     : gpu_(gpu), textures_(textures), lighting_(lighting) {
-    layout_ = create_pipeline_layout(gpu_, lighting_.layout(), textures_.layout(), 0, 0);
+    layout_ = create_pipeline_layout(gpu_, {lighting_.layout(), textures_.layout()}, 0, 0);
 
     PipelineDesc desc;
     desc.layout = layout_;

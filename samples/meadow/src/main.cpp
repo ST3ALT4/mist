@@ -1,14 +1,16 @@
-// Walk around a meadow and collect the coins. Space (or a tap on the right half) jumps.
+// Walk around a meadow and collect the coins. Space (or the button on a phone) jumps.
 #include <mist/mist.h>
 
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <string>
 
 using namespace mist;
 
 namespace {
 constexpr float kHalfSize = 12.0f;
+constexpr int kCoins = 12;
 }
 
 struct Coin {
@@ -20,11 +22,25 @@ class Meadow : public Game {
     std::mt19937 rng_{7};
     float velocity_y_ = 0;
     float time_ = 0;
+    Texture coin_;
+    int collected_ = 0;
 
     vec3 random_spot() {
         std::uniform_real_distribution<float> d(-kHalfSize + 1, kHalfSize - 1);
         const float x = d(rng_);
         return {x, 0, d(rng_)};
+    }
+
+    // Puts the hero back in the middle and scatters the coins anew.
+    void start(World& world) {
+        world.get<Transform>(hero_).position = vec3(0);
+        world.remove<Previous>(hero_); // it did not walk there
+        velocity_y_ = 0;
+        collected_ = 0;
+        for (int i = 0; i < kCoins; ++i) {
+            const vec3 p = random_spot();
+            world.create(Transform{.position = p}, Sprite{.texture = coin_, .size = {0.6f, 0.6f}}, Coin{p});
+        }
     }
 
 public:
@@ -33,7 +49,9 @@ public:
     void init(Engine& engine) override {
         World& world = engine.world;
         const Texture tree = engine.load_texture("tree.png");
-        const Texture coin = engine.load_texture("coin.png");
+        coin_ = engine.load_texture("coin.png");
+        engine.load_font("DejaVuSans.ttf");
+        engine.controls.action_label = "Jump";
         engine.camera.distance = 15.0f;
 
         const float size = kHalfSize * 2 + 2;
@@ -51,11 +69,8 @@ public:
             world.create(Transform{.position = p, .scale = vec3(s)}, Sprite{.texture = tree, .size = {2, 3}});
             ++planted;
         }
-        for (int i = 0; i < 12; ++i) {
-            const vec3 p = random_spot();
-            world.create(Transform{.position = p}, Sprite{.texture = coin, .size = {0.6f, 0.6f}}, Coin{p});
-        }
         hero_ = world.create(Transform{}, Sprite{.texture = engine.load_texture("hero.png"), .size = {1, 1.5f}});
+        start(world);
     }
 
     void update(Engine& engine) override {
@@ -78,7 +93,10 @@ public:
             const float phase = time_ * 3 + coin.home.x;
             t.position.y = 0.35f + 0.1f * std::sin(phase);
             t.scale.x = std::max(std::abs(std::cos(phase)), 0.15f); // spinning
-            if (glm::distance(coin.home, position) < 0.8f) world.destroy(e);
+            if (glm::distance(coin.home, position) < 0.8f) {
+                world.destroy(e);
+                ++collected_;
+            }
         });
         if (engine.input.pressed(SDL_SCANCODE_ESCAPE)) engine.quit();
     }
@@ -86,6 +104,22 @@ public:
     void draw(Engine& engine, float alpha) override {
         const vec3 hero = interpolated(engine.world, hero_, alpha).position;
         engine.camera.target = {hero.x, 0.8f, hero.z};
+
+        Ui& ui = engine.ui;
+        ui.image(coin_, {Anchor::TopLeft, {24, 20}}, {44, 44});
+        ui.text(std::to_string(collected_) + " / " + std::to_string(kCoins), {Anchor::TopLeft, {78, 22}},
+                {.size = 34, .outline = 2.5f});
+        if (const float fade = std::clamp(4 - time_, 0.0f, 1.0f); fade > 0) {
+            ui.text("Meadow", {Anchor::Top, {0, 90}},
+                    {.size = 96, .color = {1, 0.95f, 0.75f, fade}, .outline = 4, .outline_color = {0, 0, 0, fade}});
+            ui.text("Collect all the coins", {Anchor::Top, {0, 210}},
+                    {.size = 32, .color = {1, 1, 1, fade}, .outline = 2.5f, .outline_color = {0, 0, 0, fade}});
+        }
+        if (collected_ == kCoins) {
+            ui.panel(Anchor::Center, {520, 260});
+            ui.text("You found them all!", {Anchor::Center, {0, -55}}, {.size = 42});
+            if (ui.button("Play again", {Anchor::Center, {0, 55}}, {260, 80})) start(engine.world);
+        }
     }
 };
 

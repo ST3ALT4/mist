@@ -299,7 +299,8 @@ struct Audio::Impl {
         // Loops of entities begin anywhere, or a row of the same torches would sound as one loud one.
         const bool anywhere = from_entity && o.loop;
         if (anywhere)
-            ma_audio_buffer_ref_seek_to_pcm_frame(&p->source, (started * 0x9E3779B1u & 0xFFFFFFFFu) * samples.frames >> 32);
+            ma_audio_buffer_ref_seek_to_pcm_frame(&p->source,
+                                                  (started * 0x9E3779B1u & 0xFFFFFFFFu) * samples.frames >> 32);
         if (!attach(*p, &p->source, effects, in_world ? 0 : MA_SOUND_FLAG_NO_SPATIALIZATION, o.loop)) return {};
         p->in_world = in_world;
         p->position = at;

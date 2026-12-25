@@ -148,7 +148,7 @@ TEST(gltf_explains_what_is_wrong) {
     auto with = [&](const std::string& extra) { return error(files(replaced(kTriangle, "{", "{" + extra + ","))); };
     CHECK(mentions(with(R"("extensionsRequired":["KHR_draco_mesh_compression"])"), "KHR_draco_mesh_compression"));
     CHECK(mentions(with(R"("skins":[{"joints":[0]}])"), "skinned"));
-    CHECK(mentions(with(R"("animations":[{"channels":[],"samplers":[]}])"), "animations"));
+    CHECK(with(R"("animations":[{"channels":[],"samplers":[]}])") == ""); // shown at rest
     CHECK(mentions(error(files(replaced(kTriangle, R"("NORMAL":1,)", ""))), "no normals"));
     CHECK(mentions(error(files(replaced(kTriangle, R"("material":0})", R"("mode":1})"))), "triangle lists"));
     CHECK(mentions(error(files(replaced(kTriangle, R"("name":"paint")", R"("name":"paint","alphaMode":"BLEND")"))),

@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string_view>
 
+#include <SDL3/SDL_log.h>
 #include <glm/gtc/type_ptr.hpp>
 
 #define CGLTF_IMPLEMENTATION
@@ -50,7 +51,7 @@ public:
         load_buffers(*parsed);
         check(cgltf_validate(parsed));
         if (gltf.skins_count) fail("skinned meshes are not supported");
-        if (gltf.animations_count) fail("animations are not supported; export without them");
+        if (gltf.animations_count) SDL_Log("'%s' is animated; showing it in its resting pose", path_.c_str());
 
         const cgltf_scene* scene = gltf.scene ? gltf.scene : gltf.scenes_count ? gltf.scenes : nullptr;
         if (!scene) fail("it has no scene");

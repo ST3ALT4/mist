@@ -1,27 +1,25 @@
 include("${MIST_SDK}/cmake/deps.cmake")
 
-find_program(SLANGC slangc HINTS /opt/slang/bin "$ENV{VULKAN_SDK}/bin" REQUIRED)
+include("${MIST_SDK}/cmake/shaders.cmake")
 
-# Compiles shaders/<name>.slang into <name>.spv.h, which defines <name>_spv.
+# What every game contains: the engine's own look, and what puts a picture on the screen.
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(shader_headers)
-function(mist_shader name)
+foreach(shader "lit mesh" "lit sprite" "enlarge effect" "overlay")
+  separate_arguments(shader)
+  string(REPLACE ";" "_" name "${shader}") # defines <name>_spv
   set(out "${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}.spv.h")
-  add_custom_command(
-    OUTPUT "${out}"
-    COMMAND ${SLANGC} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${name}.slang"
-            -target spirv -profile spirv_1_5 -fvk-use-entrypoint-name
-            -matrix-layout-column-major -warnings-as-errors all
-            -source-embed-style u32 -source-embed-name ${name}_spv -o "${out}" -depfile "${out}.d"
-    DEPENDS "shaders/${name}.slang"
-    DEPFILE "${out}.d" # the modules it imports
-    COMMENT "slangc ${name}.slang"
-    VERBATIM)
-  set(shader_headers ${shader_headers} "${out}" PARENT_SCOPE)
-endfunction()
-mist_shader(mesh)
-mist_shader(overlay)
-mist_shader(sprite)
+  list(POP_FRONT shader file kind)
+  if(NOT kind)
+    set(source "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${file}.slang")
+  elseif(kind STREQUAL "effect")
+    mist_join_shader(source effect "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${file}.effect.slang")
+  else()
+    mist_join_shader(source ${kind} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${file}.surface.slang")
+  endif()
+  mist_compile_shader("${out}" "${source}" "" -source-embed-style u32 -source-embed-name ${name}_spv)
+  list(APPEND shader_headers "${out}")
+endforeach()
 
 find_package(Threads REQUIRED) # miniaudio
 
@@ -32,8 +30,10 @@ add_library(mist STATIC
   src/audio.cpp
   src/audio_output.cpp
   src/camera.cpp
+  src/canvas.cpp
   src/collision.cpp
   src/components.cpp
+  src/effect_pass.cpp
   src/gltf.cpp
   src/glyph_atlas.cpp
   src/gpu.cpp
@@ -46,9 +46,13 @@ add_library(mist STATIC
   src/pipeline.cpp
   src/pointers.cpp
   src/renderer.cpp
+  src/settings.cpp
+  src/settings_buffer.cpp
+  src/shader_watch.cpp
   src/shapes.cpp
   src/sprite_pass.cpp
   src/stb_impl.cpp
+  src/style_shaders.cpp
   src/swapchain.cpp
   src/text.cpp
   src/textures.cpp

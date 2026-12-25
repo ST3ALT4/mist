@@ -155,6 +155,47 @@ face, and their shadow is that of a card turned to the sun. `Ground` and `Fixed`
 are lit as the flat surfaces they are. `Sprite{.lit = false}` keeps a sprite's own colours
 and casts no shadow. Neither do `blend` and `Ground` sprites.
 
+## Styles
+
+`engine.style` says how the scene is drawn, and may change at any time, so each scene can look
+like a game of its own. In the diorama, L switches between three looks.
+
+    Style ink{.surface = engine.load_surface("ink"),           // in init
+              .settings = {{"spacing", 6}},
+              .effects = {{engine.load_effect("outline"), {{"width", 2.5f}}}},
+              .background = {0.86f, 0.80f, 0.68f}};
+    engine.style = ink;
+    engine.style.effects[0].settings["width"] = 4;             // at any time
+
+Shaders are Slang files in the game's `shaders/` directory, compiled by the build. A surface
+shader, `ink.surface.slang`, decides how models and sprites look:
+
+    import mist.surface;
+
+    struct Settings { float bands; };
+    [[vk::binding(0, 2)]] ConstantBuffer<Settings> settings;
+
+    float3 shade(Surface s) { return s.color * ceil(s.sun() * settings.bands) / settings.bands; }
+
+An effect shader, `outline.effect.slang`, changes the finished picture, and knows how far away
+everything in it is. Effects run in the order of the list:
+
+    import mist.effect;
+
+    float3 effect(float2 pixel) { return color_at(pixel) * (distance_at(pixel) < 20 ? 1 : 0.5); }
+
+`engine/shaders/mist/` lists what they can use: `s.light()`, `normal_at()`, `noise()`, `time()`
+and so on. Settings are numbers, vectors and bools, found by name; those not set are 0. Colours
+are linear and may exceed 1 between effects. Other `.slang` files in the directory can be
+imported by these. The UI is drawn after all effects. `style.resolution` draws the scene in
+fewer, larger pixels.
+
+In a debug build on a computer, saving a shader changes the running game. If it does not
+compile, the error is shown and the old one stays. Without effects the scene is drawn directly
+to the screen; every effect costs time, most of all on phones.
+
+For an editor's Slang support, add `engine/shaders` to its search paths.
+
 ## Sound
 
 WAV, MP3 and FLAC files work. Sounds are decoded when loaded, for playing many at once;
@@ -235,6 +276,7 @@ and hide while a keyboard or mouse is used. `engine.controls` changes them or tu
 | `engine/include/mist/collision.h` | colliders, characters, triggers and queries |
 | `engine/include/mist/audio.h` | sounds and music |
 | `engine/include/mist/model.h`, `light.h` | models, the sun and point lights |
+| `engine/include/mist/style.h` | how the scene is drawn: shaders, effects and their settings |
 | `engine/include/mist/ui.h`, `font.h` | text, images and buttons on the screen |
 | `engine/include/mist/pointer.h` | fingers, the mouse and the touch controls |
 | `engine/src/app.cpp` | loop, lifecycle |
@@ -243,25 +285,30 @@ and hide while a keyboard or mouse is used. `engine.controls` changes them or tu
 | `engine/src/triangles.cpp` | finds the triangles of a solid model near a place |
 | `engine/src/renderer.cpp` | puts a frame together from the passes |
 | `engine/src/sprite_pass.cpp`, `mesh_pass.cpp` | draw sprites and models |
+| `engine/src/effect_pass.cpp`, `canvas.cpp` | effects, and the images they read |
+| `engine/src/style_shaders.cpp`, `settings.cpp` | loading the game's shaders; finding their settings |
+| `engine/src/shader_watch.cpp` | compiles shaders again when they change |
 | `engine/src/ui.cpp`, `overlay_pass.cpp` | what the UI consists of; drawing it |
 | `engine/src/text.cpp`, `glyph_atlas.cpp` | fonts and layout; the image that holds the letters |
 | `engine/src/lighting.cpp`, `light_math.cpp` | light data and the shadow map; fitting it and picking lights |
 | `engine/src/audio.cpp`, `audio_output.cpp` | what plays and how loud; the device, or a file |
 | `engine/src/gltf.cpp`, `assets.cpp` | reading glTF, files and PNGs |
 | `engine/src/gpu.cpp`, `swapchain.cpp`, `textures.cpp` | Vulkan device, window images, textures |
-| `engine/shaders/` | Slang shaders, compiled into the library; `lighting.slang` is shared |
+| `engine/shaders/` | Slang shaders, compiled into the library; games import those in `mist/` |
+| `cmake/shaders.cmake` | compiles the shaders of the engine and of games |
 | `cmake/mist.cmake` | `mist_add_game()`, used by games |
 | `cmake/android.cmake`, `engine/android/` | packing the APK; the Java and XML parts of an app |
 | `tools/cli/` | the `mist` command |
 | `templates/game/` | what `mist new` copies |
 | `samples/meadow/` | example game made of sprites |
 | `samples/playground/` | example of animation and collision; `make_assets.py` makes its textures and sounds |
-| `samples/diorama/` | example 3D scene; `make_scene.py` writes its model, `make_sounds.py` its sounds |
-| `tests/` | unit tests, a benchmark of collision, and runs of the samples and a UI test game checked by the Vulkan validation layers |
+| `samples/diorama/` | example 3D scene in three styles; `make_scene.py` writes its model, `make_sounds.py` its sounds |
+| `tests/` | unit tests, a benchmark of collision, and runs of the samples and of two test games, for the UI and for styles, checked by the Vulkan validation layers |
 
 ## Status
 
 Works on Linux. The Windows code paths are untested. Android works on the one phone
 tried so far (Adreno 810, Android 17), without release signing. Sound is checked by
 measuring it, not yet by ear. Buttons need a finger or the mouse: keys and gamepads
-cannot reach them. No text input or custom game shaders yet.
+cannot reach them. No text input yet.
+Game shaders cannot move vertices, use textures of their own or differ between objects yet.

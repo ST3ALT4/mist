@@ -1,9 +1,11 @@
 // A small 3D scene at dusk with a sprite walking in it. Space jumps, Q and E turn the
-// camera, N switches between dusk and day, Escape opens a menu.
+// camera, N switches between dusk and day, L changes the look, Escape opens a menu.
 #include <mist/mist.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <string>
 #include <vector>
 
 using namespace mist;
@@ -18,7 +20,37 @@ class Diorama : public Game {
     Music night_;
     bool day_ = false;
     bool paused_ = false;
+    struct Look {
+        const char* name;
+        Style style;
+    };
+    std::array<Look, 3> looks_;
+    size_t look_ = 0;
     float yaw_ = 0, previous_yaw_ = 0;
+
+    // The same scene drawn in different ways; the shaders are in shaders/.
+    void make_looks(Engine& engine) {
+        const vec3 ink(0.02f, 0.02f, 0.05f), paper(0.86f, 0.80f, 0.68f);
+        looks_ = {{
+            {"Plain", {.background = {0.10f, 0.13f, 0.20f}}},
+            {"Ink",
+             {.surface = engine.load_surface("ink"),
+              .settings = {{"ink", ink}, {"paper", paper}, {"color", 0.6f}, {"spacing", 6}},
+              .effects = {{engine.load_effect("outline"),
+                           {{"ink", ink}, {"width", 2.5f}, {"wobble", 1.5f}, {"grain", 0.35f}}}},
+              .background = paper}},
+            {"Pixels",
+             {.effects = {{engine.load_effect("dither"), {{"levels", 7}, {"pattern", 0.6f}, {"outline", 0.6f}}}},
+              .background = {0.10f, 0.13f, 0.20f},
+              .resolution = 240}},
+        }};
+        engine.style = looks_[look_].style;
+    }
+
+    void next_look(Engine& engine) {
+        look_ = (look_ + 1) % looks_.size();
+        engine.style = looks_[look_].style;
+    }
 
     void set_time(Engine& engine) {
         // The default sun is a clear day.
@@ -54,7 +86,8 @@ class Diorama : public Game {
             day_ = !day_;
             set_time(engine);
         }
-        if (ui.button("Quit", {Anchor::Center, {0, 120}}, size)) engine.quit();
+        if (ui.button(std::string("Look: ") + looks_[look_].name, {Anchor::Center, {0, 120}}, size)) next_look(engine);
+        if (ui.button("Quit", {Anchor::Center, {0, 220}}, size)) engine.quit();
     }
 
     // A white spot that fades out, generated rather than loaded.
@@ -74,7 +107,6 @@ class Diorama : public Game {
 public:
     void configure(Config& config) override {
         config.title = "Diorama";
-        config.clear_color = {0.10f, 0.13f, 0.20f};
     }
 
     void init(Engine& engine) override {
@@ -104,6 +136,7 @@ public:
                              Sprite{.texture = engine.load_texture("hero.png"), .size = {1, 1.5f}}, Character{},
                              Collider::capsule(0.6f, 1.4f));
         engine.camera.distance = 15.0f;
+        make_looks(engine);
     }
 
     void update(Engine& engine) override {
@@ -115,6 +148,8 @@ public:
             day_ = !day_;
             set_time(engine);
         }
+
+        if (input.pressed(SDL_SCANCODE_L)) next_look(engine);
 
         // Walk relative to the camera.
         const vec3 right(std::cos(yaw_), 0, -std::sin(yaw_));

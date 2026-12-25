@@ -3,28 +3,39 @@
 
 #include "gltf.h"
 #include "lighting.h"
+#include "pipeline.h"
+#include "settings_buffer.h"
 #include "textures.h"
 
+#include <span>
 #include <vector>
 
 namespace mist {
 
 class MeshPass {
 public:
-    MeshPass(Gpu& gpu, Textures& textures, const Lighting& lighting);
+    MeshPass(Gpu& gpu, Textures& textures, const Lighting& lighting, const SettingsBuffer& settings);
     ~MeshPass();
     MeshPass(const MeshPass&) = delete;
     MeshPass& operator=(const MeshPass&) = delete;
+
+    // A compiled surface shader. Replaces the one with this id if there is one; the GPU
+    // must be idle then. Otherwise `id` must be the next one.
+    void set_shader(uint32_t id, std::span<const uint32_t> spirv);
 
     Model create(const ModelData& data);
 
     void submit(const Transform& transform, const Mesh& mesh); // throws if the model handle is invalid
     void clear() { items_.clear(); }
 
-    void draw(VkCommandBuffer cmd, int frame) const { draw(cmd, frame, opaque_, masked_); }
+    // `settings` is a block of the SettingsBuffer.
+    void draw(VkCommandBuffer cmd, int frame, uint32_t shader, Target target, uint32_t settings) const;
     void draw_shadows(VkCommandBuffer cmd, int frame) const { draw(cmd, frame, shadow_opaque_, shadow_masked_); }
 
 private:
+    struct Shader {
+        PerTarget opaque{}, masked{};
+    };
     struct Part {
         uint32_t first_index, index_count;
         VkDescriptorSet texture;
@@ -42,14 +53,15 @@ private:
         uint32_t model;
         bool mirrored;
     };
+    PipelineDesc describe() const; // what all pipelines of this pass share
     void draw(VkCommandBuffer cmd, int frame, VkPipeline opaque, VkPipeline masked) const;
 
     Gpu& gpu_;
     Textures& textures_;
     const Lighting& lighting_;
+    const SettingsBuffer& settings_;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
-    VkPipeline opaque_ = VK_NULL_HANDLE;
-    VkPipeline masked_ = VK_NULL_HANDLE;
+    std::vector<Shader> shaders_;
     VkPipeline shadow_opaque_ = VK_NULL_HANDLE;
     VkPipeline shadow_masked_ = VK_NULL_HANDLE;
     std::vector<Entry> models_;

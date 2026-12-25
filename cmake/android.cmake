@@ -94,6 +94,10 @@ function(mist_add_apk name id title)
     file(GLOB_RECURSE assets CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/*")
     set(asset_args -A "${CMAKE_CURRENT_SOURCE_DIR}/assets")
   endif()
+  if(MIST_COMPILED_SHADERS)
+    list(APPEND assets ${MIST_COMPILED_SHADERS})
+    list(APPEND asset_args -A "${out}/built_assets")
+  endif()
   add_custom_command(
     OUTPUT "${out}/base.apk"
     COMMAND "${ANDROID_TOOLS}/aapt2" compile --dir "${out}/res" -o "${out}/res.zip"

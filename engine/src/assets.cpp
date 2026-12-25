@@ -2,26 +2,35 @@
 
 #include <SDL3/SDL.h>
 
+#include <cstring>
 #include <stdexcept>
 
 namespace mist {
 
-static std::string asset_path(const std::string& path) {
+// Beside the game's program, or in the APK, are the directories assets/ and shaders/.
+static std::vector<uint8_t> read_file(const std::string& directory, const std::string& name) {
 #ifdef __ANDROID__
-    return path; // SDL resolves relative paths inside the APK's assets
+    // SDL resolves relative paths inside the APK's assets, which are the game's assets/.
+    const std::string path = directory == "assets/" ? name : directory + name;
 #else
-    return std::string(SDL_GetBasePath()) + "assets/" + path;
+    const std::string path = SDL_GetBasePath() + directory + name;
 #endif
-}
-
-std::vector<uint8_t> read_asset(const std::string& path) {
     size_t size = 0;
-    void* data = SDL_LoadFile(asset_path(path).c_str(), &size);
-    if (!data) throw std::runtime_error("cannot read '" + path + "': " + SDL_GetError());
+    void* data = SDL_LoadFile(path.c_str(), &size);
+    if (!data) throw std::runtime_error("cannot read '" + name + "': " + SDL_GetError());
     const auto* bytes = static_cast<const uint8_t*>(data);
     std::vector<uint8_t> result(bytes, bytes + size);
     SDL_free(data);
     return result;
+}
+
+std::vector<uint8_t> read_asset(const std::string& path) { return read_file("assets/", path); }
+
+std::vector<uint32_t> read_shader(const std::string& file) {
+    const std::vector<uint8_t> bytes = read_file("shaders/", file);
+    std::vector<uint32_t> code(bytes.size() / 4);
+    std::memcpy(code.data(), bytes.data(), code.size() * 4);
+    return code;
 }
 
 Pixels decode_png(const void* data, size_t size, const std::string& name) {

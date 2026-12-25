@@ -7,7 +7,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-#include "mesh.spv.h"
+#include "lit_mesh.spv.h"
 
 namespace mist {
 namespace {
@@ -23,28 +23,13 @@ constexpr VkShaderStageFlags kPushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADE
 
 } // namespace
 
-MeshPass::MeshPass(Gpu& gpu, Textures& textures, const Lighting& lighting)
-    : gpu_(gpu), textures_(textures), lighting_(lighting) {
-    layout_ = create_pipeline_layout(gpu_, {lighting_.layout(), textures_.layout()}, kPushStages, sizeof(Push));
+MeshPass::MeshPass(Gpu& gpu, Textures& textures, const Lighting& lighting, const SettingsBuffer& settings)
+    : gpu_(gpu), textures_(textures), lighting_(lighting), settings_(settings) {
+    layout_ = create_pipeline_layout(gpu_, {lighting_.layout(), textures_.layout(), settings_.layout()}, kPushStages,
+                                     sizeof(Push));
 
-    using Vertex = ModelData::Vertex;
-    PipelineDesc desc;
-    desc.layout = layout_;
-    desc.module = create_shader(gpu_, reinterpret_cast<const uint32_t*>(mesh_spv), sizeof(mesh_spv));
-    desc.binding = {0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
-    desc.attributes = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, position)},
-                       {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, normal)},
-                       {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(Vertex, uv)}};
-    desc.color_format = gpu_.surface_format.format;
-    desc.depth_format = gpu_.depth_format;
-    desc.dynamic_cull = true;
-    desc.vertex = "vs_main";
-    desc.fragment = "fs_opaque";
-    opaque_ = create_pipeline(gpu_, desc);
-    desc.fragment = "fs_masked";
-    masked_ = create_pipeline(gpu_, desc);
-
-    desc.color_format = VK_FORMAT_UNDEFINED;
+    PipelineDesc desc = describe();
+    desc.module = create_shader(gpu_, reinterpret_cast<const uint32_t*>(lit_mesh_spv), sizeof(lit_mesh_spv));
     desc.depth_format = Lighting::kShadowFormat;
     desc.vertex = "vs_shadow";
     desc.fragment = "fs_shadow_masked";
@@ -61,8 +46,39 @@ MeshPass::~MeshPass() {
         gpu_.destroy(m.vertices);
         gpu_.destroy(m.indices);
     }
-    for (VkPipeline p : {opaque_, masked_, shadow_opaque_, shadow_masked_}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (Shader& s : shaders_)
+        for (PerTarget* p : {&s.opaque, &s.masked}) destroy(gpu_, *p);
+    for (VkPipeline p : {shadow_opaque_, shadow_masked_}) vkDestroyPipeline(gpu_.device, p, nullptr);
     vkDestroyPipelineLayout(gpu_.device, layout_, nullptr);
+}
+
+PipelineDesc MeshPass::describe() const {
+    using Vertex = ModelData::Vertex;
+    PipelineDesc desc;
+    desc.layout = layout_;
+    desc.binding = {0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
+    desc.attributes = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, position)},
+                       {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, normal)},
+                       {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(Vertex, uv)}};
+    desc.dynamic_cull = true;
+    return desc;
+}
+
+void MeshPass::set_shader(uint32_t id, std::span<const uint32_t> spirv) {
+    PipelineDesc desc = describe();
+    desc.module = create_shader(gpu_, spirv.data(), spirv.size_bytes());
+    desc.depth_format = gpu_.depth_format;
+    desc.vertex = "vs_main";
+    Shader made;
+    desc.fragment = "fs_opaque";
+    made.opaque = create_per_target(gpu_, desc);
+    desc.fragment = "fs_masked";
+    made.masked = create_per_target(gpu_, desc);
+    vkDestroyShaderModule(gpu_.device, desc.module, nullptr);
+    if (id == shaders_.size()) shaders_.emplace_back();
+    destroy(gpu_, shaders_[id].opaque);
+    destroy(gpu_, shaders_[id].masked);
+    shaders_[id] = made;
 }
 
 Model MeshPass::create(const ModelData& data) {
@@ -93,6 +109,11 @@ void MeshPass::submit(const Transform& t, const Mesh& mesh) {
     if (mesh.model.id >= models_.size()) throw std::runtime_error("invalid model handle");
     const mat4 world = glm::scale(glm::translate(mat4(1), t.position) * glm::mat4_cast(t.rotation), t.scale);
     items_.push_back({world, mesh.color, mesh.model.id, t.scale.x * t.scale.y * t.scale.z < 0});
+}
+
+void MeshPass::draw(VkCommandBuffer cmd, int frame, uint32_t shader, Target target, uint32_t settings) const {
+    settings_.bind(cmd, layout_, frame, settings);
+    draw(cmd, frame, shaders_[shader].opaque[size_t(target)], shaders_[shader].masked[size_t(target)]);
 }
 
 void MeshPass::draw(VkCommandBuffer cmd, int frame, VkPipeline opaque, VkPipeline masked) const {

@@ -26,6 +26,8 @@ function(mist_add_game name)
       string(MAKE_C_IDENTIFIER "game_${name}" arg_APP_ID)
       set(arg_APP_ID "com.example.${arg_APP_ID}")
     endif()
+    set(shaders "${CMAKE_CURRENT_BINARY_DIR}/apk/built_assets/shaders")
+    mist_game_shaders(${name} "${shaders}")
     mist_add_apk(${name} "${arg_APP_ID}" "${arg_TITLE}")
   else()
     add_executable(${name} ${sources} "${MIST_SDK}/engine/src/entry.cpp")
@@ -41,6 +43,11 @@ function(mist_add_game name)
     else()
       file(CREATE_LINK "${src}" "${dst}" SYMBOLIC)
     endif()
+    mist_game_shaders(${name} "${bin}/shaders")
+    # Lets the running game compile its shaders again when they change; see engine/src/shader_watch.h.
+    file(GENERATE OUTPUT "${bin}/shaders/watch"
+      CONTENT "${CMAKE_COMMAND}\n${CMAKE_BINARY_DIR}\n${name}_shaders\n${CMAKE_CURRENT_SOURCE_DIR}/shaders\n${MIST_SDK}/engine/shaders\n"
+      CONDITION $<CONFIG:Debug>)
     # Tells `mist run` what to launch.
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/mist_run_target" CONTENT "$<TARGET_FILE:${name}>")
   endif()

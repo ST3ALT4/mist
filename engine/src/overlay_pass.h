@@ -22,7 +22,8 @@ public:
     void prepare(std::span<const OverlayItem> items, const Fonts& fonts, VkExtent2D target, int frame);
     // Copies new glyphs to the GPU. Record it outside of rendering, before draw().
     void upload(VkCommandBuffer cmd, int frame);
-    void draw(VkCommandBuffer cmd, int frame) const;
+    // `with_depth` tells whether what is rendered to has a depth buffer, which is not used.
+    void draw(VkCommandBuffer cmd, int frame, bool with_depth) const;
 
 private:
     struct Instance {
@@ -39,7 +40,7 @@ private:
     Gpu& gpu_;
     Textures& textures_;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
-    VkPipeline pipeline_ = VK_NULL_HANDLE;
+    std::array<VkPipeline, 2> pipelines_{}; // without a depth buffer, with one
     vec2 to_clip_{0};
     std::array<Buffer, kFramesInFlight> instances_{};
     std::vector<Batch> batches_;

@@ -12,7 +12,7 @@ VkPipeline create_pipeline(const Gpu& gpu, const PipelineDesc& desc) {
     stages[1].pName = desc.fragment;
 
     VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-    input.vertexBindingDescriptionCount = 1;
+    input.vertexBindingDescriptionCount = desc.attributes.empty() ? 0 : 1;
     input.pVertexBindingDescriptions = &desc.binding;
     input.vertexAttributeDescriptionCount = uint32_t(desc.attributes.size());
     input.pVertexAttributeDescriptions = desc.attributes.data();
@@ -71,6 +71,22 @@ VkPipeline create_pipeline(const Gpu& gpu, const PipelineDesc& desc) {
     VkPipeline pipeline;
     check(vkCreateGraphicsPipelines(gpu.device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline), "pipeline creation");
     return pipeline;
+}
+
+PerTarget create_per_target(const Gpu& gpu, PipelineDesc desc) {
+    PerTarget pipelines;
+    desc.color_format = gpu.surface_format.format;
+    pipelines[size_t(Target::Screen)] = create_pipeline(gpu, desc);
+    desc.color_format = kCanvasFormat;
+    pipelines[size_t(Target::Canvas)] = create_pipeline(gpu, desc);
+    return pipelines;
+}
+
+void destroy(const Gpu& gpu, PerTarget& pipelines) {
+    for (VkPipeline& p : pipelines) {
+        vkDestroyPipeline(gpu.device, p, nullptr);
+        p = VK_NULL_HANDLE;
+    }
 }
 
 VkShaderModule create_shader(const Gpu& gpu, const uint32_t* code, size_t bytes) {

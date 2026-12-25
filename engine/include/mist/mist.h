@@ -8,6 +8,7 @@
 #include <mist/light.h>
 #include <mist/model.h>
 #include <mist/pointer.h>
+#include <mist/style.h>
 #include <mist/ui.h>
 
 #include <SDL3/SDL_scancode.h>
@@ -30,6 +31,7 @@ struct Camera {
     float yaw = 0.0f;                   // radians
     float pitch = glm::radians(35.0f);  // radians above the ground
     float fov = glm::radians(40.0f);    // vertical
+    static constexpr float near = 0.1f, far = 500.0f; // what is nearer or further is not drawn
 
     vec3 forward() const;
     mat4 view_proj(float aspect) const;
@@ -60,7 +62,6 @@ struct Config {
     std::string title = "game";
     int width = 1280;
     int height = 720;
-    vec3 clear_color{0.35f, 0.62f, 0.80f}; // linear
 };
 
 class Renderer;
@@ -71,6 +72,7 @@ public:
     Collision collision{world};
     Camera camera;
     Sun sun;
+    Style style; // how the scene is drawn; may be changed at any time
     Input input;
     Audio audio;
     TouchControls controls;
@@ -83,6 +85,10 @@ public:
     // Loads a static model from a .glb or .gltf file in assets/, with its textures.
     // Throws if the file needs something the engine does not support.
     Model load_model(const std::string& path);
+    // Load shaders/<name>.surface.slang and shaders/<name>.effect.slang of the game, which
+    // the build has compiled. See shaders/mist/ in the engine for what they can use.
+    SurfaceShader load_surface(const std::string& name);
+    EffectShader load_effect(const std::string& name);
     // Loads a .ttf from assets/. The first one is used wherever no font is named.
     Font load_font(const std::string& path);
 

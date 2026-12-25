@@ -1,13 +1,22 @@
 #include "renderer.h"
 
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 namespace mist {
 
-Renderer::Renderer(SDL_Window* window, vec3 clear_color, const std::string& gpu)
-    : gpu_(window, gpu), swapchain_(gpu_), textures_(gpu_), lighting_(gpu_),
-      meshes_(gpu_, textures_, lighting_), sprites_(gpu_, textures_, lighting_), overlay_(gpu_, textures_),
-      clear_color_(clear_color) {
+namespace {
+constexpr auto kColorStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+constexpr auto kDepthStages =
+    VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+} // namespace
+
+Renderer::Renderer(SDL_Window* window, const std::string& gpu)
+    : gpu_(window, gpu), swapchain_(gpu_), textures_(gpu_), lighting_(gpu_), settings_(gpu_), canvas_(gpu_),
+      meshes_(gpu_, textures_, lighting_, settings_), sprites_(gpu_, textures_, lighting_, settings_),
+      effects_(gpu_, lighting_, canvas_, settings_), overlay_(gpu_, textures_),
+      shaders_(gpu_, meshes_, sprites_, effects_, settings_) {
     create_frames();
 }
 
@@ -49,7 +58,114 @@ void Renderer::resume() {
     stale_ = true;
 }
 
-void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const Buffer* readback) {
+Renderer::Plan Renderer::make_plan(const Style& style, float time) {
+    settings_.clear();
+    Plan plan;
+    plan.background = style.background;
+    plan.surface = style.surface.id;
+    plan.surface_settings = shaders_.add_settings(style.surface, style.settings);
+    for (const Effect& e : style.effects) plan.steps.push_back({e.shader.id, shaders_.add_settings(e.shader, e.settings)});
+
+    // Enlarged by a whole number, so that all pixels are equally large. The last row and
+    // column may then be cut by the edge of the screen.
+    const VkExtent2D screen = swapchain_.extent;
+    const float rows = float(screen.height);
+    const int scale = style.resolution > 0 ? std::max(int(std::lround(rows / float(style.resolution))), 1) : 1;
+    const uint32_t s = uint32_t(scale);
+    plan.picture = {{(screen.width + s - 1) / s, (screen.height + s - 1) / s},
+                    vec2(screen.width, screen.height) / float(scale), time};
+    if (scale > 1)
+        plan.steps.push_back({StyleShaders::kEnlarge.id,
+                              shaders_.add_settings(StyleShaders::kEnlarge, {{"scale", float(scale)}})});
+    if (!plan.steps.empty()) canvas_.require(plan.picture.extent, plan.steps.size() > 1);
+    return plan;
+}
+
+// Starts drawing to an image whose old contents do not matter. `background` clears it.
+void Renderer::begin_target(VkCommandBuffer cmd, VkImage image, VkImageView view, VkExtent2D extent,
+                            const vec3* background, const Image* depth) {
+    // The images are shared by all frames in flight, so wait for the previous one. An
+    // effect may have been reading them.
+    barrier(cmd, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            kColorStage | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, kColorStage,
+            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+    VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    color.imageView = view;
+    color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    color.loadOp = background ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    if (background) color.clearValue.color = {{background->r, background->g, background->b, 1.0f}};
+    VkRenderingAttachmentInfo depth_info{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    if (depth) {
+        barrier(cmd, depth->handle, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, kDepthStages | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, kDepthStages,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+        depth_info.imageView = depth->view;
+        depth_info.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        depth_info.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        // Effects read the canvas's depth; the screen's own is never looked at again.
+        depth_info.storeOp =
+            depth == &swapchain_.depth ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
+        depth_info.clearValue.depthStencil = {1.0f, 0};
+    }
+    VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
+    rendering.renderArea = {{0, 0}, extent};
+    rendering.layerCount = 1;
+    rendering.colorAttachmentCount = 1;
+    rendering.pColorAttachments = &color;
+    rendering.pDepthAttachment = depth ? &depth_info : nullptr;
+    vkCmdBeginRendering(cmd, &rendering);
+    const VkViewport viewport{0, 0, float(extent.width), float(extent.height), 0, 1};
+    const VkRect2D scissor{{0, 0}, extent};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+}
+
+void Renderer::draw_scene(VkCommandBuffer cmd, const Plan& plan, Target target) {
+    const VkViewport viewport{0, 0, plan.picture.size.x, plan.picture.size.y, 0, 1};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    meshes_.draw(cmd, frame_index_, plan.surface, target, plan.surface_settings);
+    sprites_.draw(cmd, frame_index_, plan.surface, target, plan.surface_settings);
+}
+
+// Each effect reads what the one before it drew. The last one draws to the screen, where
+// the overlay follows.
+void Renderer::draw_effects(VkCommandBuffer cmd, uint32_t image_index, const Plan& plan) {
+    const VkExtent2D extent = plan.picture.extent;
+    const auto end_canvas = [&](const Image& color) {
+        vkCmdEndRendering(cmd);
+        barrier(cmd, color.handle, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kColorStage, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    };
+
+    begin_target(cmd, canvas_.color(0).handle, canvas_.color(0).view, extent, &plan.background, &canvas_.depth());
+    draw_scene(cmd, plan, Target::Canvas);
+    end_canvas(canvas_.color(0));
+    barrier(cmd, canvas_.depth().handle, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+
+    for (size_t i = 0; i < plan.steps.size(); ++i) {
+        const auto [effect, settings] = plan.steps[i];
+        const int from = int(i % 2);
+        if (i + 1 < plan.steps.size()) {
+            const Image& to = canvas_.color(1 - from);
+            begin_target(cmd, to.handle, to.view, extent, nullptr, nullptr);
+            effects_.draw(cmd, frame_index_, effect, Target::Canvas, from, settings);
+            end_canvas(to);
+        } else {
+            begin_target(cmd, swapchain_.images[image_index], swapchain_.views[image_index], swapchain_.extent, nullptr,
+                         nullptr);
+            effects_.draw(cmd, frame_index_, effect, Target::Screen, from, settings);
+            overlay_.draw(cmd, frame_index_, false);
+            vkCmdEndRendering(cmd);
+        }
+    }
+}
+
+void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const Plan& plan, const Buffer* readback) {
     VkImage image = swapchain_.images[image_index];
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -63,45 +179,14 @@ void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const Buffer* r
     lighting_.end_shadows(cmd);
     overlay_.upload(cmd, frame_index_);
 
-    constexpr auto kColorStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-    constexpr auto kDepthStage =
-        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-    barrier(cmd, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            kColorStage, 0, kColorStage, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
-    // The depth image is shared by all frames in flight, so wait for the previous one's writes.
-    barrier(cmd, swapchain_.depth.handle, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
-            VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, kDepthStage, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-            kDepthStage, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
-
-    VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-    color.imageView = swapchain_.views[image_index];
-    color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    color.clearValue.color = {{clear_color_.r, clear_color_.g, clear_color_.b, 1.0f}};
-    VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-    depth.imageView = swapchain_.depth.view;
-    depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-    depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    depth.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    depth.clearValue.depthStencil = {1.0f, 0};
-    VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
-    rendering.renderArea = {{0, 0}, swapchain_.extent};
-    rendering.layerCount = 1;
-    rendering.colorAttachmentCount = 1;
-    rendering.pColorAttachments = &color;
-    rendering.pDepthAttachment = &depth;
-    vkCmdBeginRendering(cmd, &rendering);
-
-    const VkViewport viewport{0, 0, float(swapchain_.extent.width), float(swapchain_.extent.height), 0, 1};
-    const VkRect2D scissor{{0, 0}, swapchain_.extent};
-    vkCmdSetViewport(cmd, 0, 1, &viewport);
-    vkCmdSetScissor(cmd, 0, 1, &scissor);
-    meshes_.draw(cmd, frame_index_);
-    sprites_.draw_opaque(cmd, frame_index_);
-    sprites_.draw_blended(cmd, frame_index_);
-    overlay_.draw(cmd, frame_index_);
-    vkCmdEndRendering(cmd);
+    if (plan.steps.empty()) {
+        begin_target(cmd, image, swapchain_.views[image_index], swapchain_.extent, &plan.background, &swapchain_.depth);
+        draw_scene(cmd, plan, Target::Screen);
+        overlay_.draw(cmd, frame_index_, true);
+        vkCmdEndRendering(cmd);
+    } else {
+        draw_effects(cmd, image_index, plan);
+    }
 
     VkImageLayout layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     VkPipelineStageFlags2 stage = kColorStage;
@@ -131,7 +216,7 @@ void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const Buffer* r
     check(vkEndCommandBuffer(cmd), "vkEndCommandBuffer");
 }
 
-bool Renderer::render(const Camera& camera, const Sun& sun, std::span<const OverlayItem> overlay, const Fonts& fonts) {
+bool Renderer::render(const View& view) {
     struct ClearSubmitted {
         Renderer& r;
         ~ClearSubmitted() {
@@ -173,12 +258,13 @@ bool Renderer::render(const Camera& camera, const Sun& sun, std::span<const Over
                                       VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
     }
 
-    const float aspect = float(swapchain_.extent.width) / float(swapchain_.extent.height);
-    lighting_.prepare(camera, aspect, sun, frame_index_);
-    sprites_.prepare(camera, sun, frame_index_);
-    overlay_.prepare(overlay, fonts, swapchain_.extent, frame_index_);
+    const Plan plan = make_plan(view.style, view.time);
+    settings_.upload(frame_index_);
+    lighting_.prepare(view.camera, plan.picture, view.sun, frame_index_);
+    sprites_.prepare(view.camera, view.sun, frame_index_);
+    overlay_.prepare(view.overlay, view.fonts, swapchain_.extent, frame_index_);
     check(vkResetCommandPool(gpu_.device, frame.pool, 0), "vkResetCommandPool");
-    record(frame.cmd, image_index, readback.handle ? &readback : nullptr);
+    record(frame.cmd, image_index, plan, readback.handle ? &readback : nullptr);
 
     VkSemaphoreSubmitInfo wait{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
     wait.semaphore = frame.acquired;

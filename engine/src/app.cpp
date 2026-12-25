@@ -5,6 +5,7 @@
 #include "gltf.h"
 #include "input.h"
 #include "renderer.h"
+#include "shader_watch.h"
 #include "ui.h"
 
 #include <algorithm>
@@ -30,6 +31,9 @@ Model Engine::load_model(const std::string& path) {
     collision.add_model(model, std::move(data.solid));
     return model;
 }
+
+SurfaceShader Engine::load_surface(const std::string& name) { return renderer_.load_surface(name); }
+EffectShader Engine::load_effect(const std::string& name) { return renderer_.load_effect(name); }
 
 Font Engine::load_font(const std::string& path) { return ui.impl().fonts.load(read_asset(path), path); }
 
@@ -62,10 +66,11 @@ struct App {
     SDL_Window* window = nullptr;
     std::unique_ptr<Renderer> renderer;
     std::unique_ptr<Engine> engine;
+    ShaderWatch shader_watch;
 
     uint64_t last_ns = 0;
     double accumulator = 0;
-    long frame = 0;
+    long frame = 0, updates = 0;
     bool suspended = false;
 
     uint64_t stats_since = 0, stats_last = 0, stats_worst = 0; // for --stats
@@ -115,6 +120,7 @@ void step(App& app) {
     // Cleared per update, not per frame, so a press is seen exactly once even
     // when a frame runs zero or several updates.
     end_update(*app.engine);
+    ++app.updates;
 }
 
 void count_frame(App& app) {
@@ -186,7 +192,7 @@ SDL_AppResult init(void** state, int argc, char** argv) {
         app->window = SDL_CreateWindow(config.title.c_str(), config.width, config.height, flags);
         if (!app->window) throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
 
-        app->renderer = std::make_unique<Renderer>(app->window, config.clear_color, app->options.gpu);
+        app->renderer = std::make_unique<Renderer>(app->window, app->options.gpu);
         app->engine = std::make_unique<Engine>(*app->renderer);
         start_audio(*app);
 #ifdef __ANDROID__
@@ -210,6 +216,7 @@ SDL_AppResult iterate(void* state) {
             return SDL_APP_CONTINUE;
         }
 
+        if (app.shader_watch.poll()) app.renderer->reload_shaders();
         begin_ui(*app.engine, app.window);
         const uint64_t now = SDL_GetTicksNS();
         // The cap stops a long stall from being replayed as a burst of updates.
@@ -234,7 +241,8 @@ SDL_AppResult iterate(void* state) {
 
         draw(app, alpha);
         const Ui::Impl& ui = app.engine->ui.impl();
-        if (!app.renderer->render(app.engine->camera, app.engine->sun, ui.items, ui.fonts)) {
+        const float time = float((double(app.updates) + alpha) * Game::dt);
+        if (!app.renderer->render({app.engine->camera, app.engine->sun, app.engine->style, time, ui.items, ui.fonts})) {
             SDL_Delay(5);
             return SDL_APP_CONTINUE;
         }

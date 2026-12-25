@@ -8,11 +8,15 @@ namespace {
 
 constexpr int kShadowMapSize = 2048;
 
-// Must match Frame in shaders/lighting.slang.
+// Must match Frame in shaders/mist/frame.slang.
 struct Frame {
     mat4 view_proj;
+    mat4 inverse_view_proj;
     mat4 shadow_view_proj;
+    vec4 size;      // zw: 1 / size of the image
+    vec4 depth;     // xy: from depth to distance. z: time. w: pixels per unit
     vec4 eye;
+    vec4 ahead;
     vec4 to_sun;    // w: shadow texel in the world
     vec4 sun_side;  // w: shadow texel in uv
     vec4 sun_color;
@@ -96,7 +100,8 @@ Lighting::~Lighting() {
     gpu_.destroy(shadow_map_);
 }
 
-void Lighting::prepare(const Camera& camera, float aspect, const Sun& sun, int frame) {
+void Lighting::prepare(const Camera& camera, const Picture& picture, const Sun& sun, int frame) {
+    const float aspect = picture.size.x / picture.size.y;
     const SunBasis basis = sun_basis(sun.direction);
     const ShadowFit shadow = fit_shadow(camera, aspect, basis, kShadowMapSize);
     has_shadows_ = sun.color != vec3(0);
@@ -104,7 +109,12 @@ void Lighting::prepare(const Camera& camera, float aspect, const Sun& sun, int f
 
     Frame data{};
     data.view_proj = camera.view_proj(aspect);
+    data.inverse_view_proj = glm::inverse(data.view_proj);
     data.shadow_view_proj = shadow.view_proj;
+    data.size = vec4(picture.size, 1.0f / float(picture.extent.width), 1.0f / float(picture.extent.height));
+    constexpr float range = Camera::near - Camera::far; // negative
+    data.depth = vec4(Camera::near * Camera::far / range, Camera::far / range, picture.time, picture.size.y / 720);
+    data.ahead = vec4(camera.forward(), 0);
     data.eye = vec4(camera.target - camera.forward() * camera.distance, 1);
     data.to_sun = vec4(basis.to_sun, shadow.texel);
     data.sun_side = vec4(basis.side, 1.0f / kShadowMapSize);

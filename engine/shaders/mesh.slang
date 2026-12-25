@@ -1,5 +1,5 @@
-// Static models.
-import lighting;
+// Static models. Compiled together with a surface shader, which has shade().
+import mist.surface;
 
 struct Vertex
 {
@@ -46,8 +46,15 @@ Varyings vs_main(Vertex v)
 
 float3 shade(Varyings v, bool front, float3 color)
 {
-    float3 n = normalize(v.normal);
-    return color * light_surface(v.world, front ? n : -n);
+    Surface s;
+    s.color = color;
+    s.position = v.world;
+    s.normal = normalize(v.normal) * (front ? 1 : -1);
+    s.uv = v.uv;
+    s.pixel = v.position.xy;
+    s.kind = Kind::Solid;
+    s.axis = v.world;
+    return shade(s);
 }
 
 [shader("fragment")]

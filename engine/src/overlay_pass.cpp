@@ -26,11 +26,12 @@ OverlayPass::OverlayPass(Gpu& gpu, Textures& textures) : gpu_(gpu), textures_(te
                        {5, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(Instance, shape)}};
     desc.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
     desc.color_format = gpu_.surface_format.format;
-    desc.depth_format = gpu_.depth_format; // drawn at depth 0, so it always passes
     desc.vertex = "vs_main";
     desc.fragment = "fs_main";
     desc.blend = true;
-    pipeline_ = create_pipeline(gpu_, desc);
+    pipelines_[0] = create_pipeline(gpu_, desc);
+    desc.depth_format = gpu_.depth_format; // drawn at depth 0, so it always passes
+    pipelines_[1] = create_pipeline(gpu_, desc);
     vkDestroyShaderModule(gpu_.device, desc.module, nullptr);
 
     VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -57,7 +58,7 @@ OverlayPass::~OverlayPass() {
     gpu_.destroy(image_);
     vkDestroyDescriptorPool(gpu_.device, pool_, nullptr);
     vkDestroySampler(gpu_.device, sampler_, nullptr);
-    vkDestroyPipeline(gpu_.device, pipeline_, nullptr);
+    for (VkPipeline p : pipelines_) vkDestroyPipeline(gpu_.device, p, nullptr);
     vkDestroyPipelineLayout(gpu_.device, layout_, nullptr);
 }
 
@@ -158,10 +159,10 @@ void OverlayPass::upload(VkCommandBuffer cmd, int frame) {
     atlas_.clear_dirty();
 }
 
-void OverlayPass::draw(VkCommandBuffer cmd, int frame) const {
+void OverlayPass::draw(VkCommandBuffer cmd, int frame, bool with_depth) const {
     if (batches_.empty()) return;
     const VkDeviceSize offset = 0;
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_[with_depth]);
     vkCmdBindVertexBuffers(cmd, 0, 1, &instances_[frame].handle, &offset);
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(to_clip_), &to_clip_);
     for (const Batch& b : batches_) {

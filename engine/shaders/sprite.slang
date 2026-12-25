@@ -1,6 +1,7 @@
 // Instanced quads. The CPU supplies an origin and two edge vectors per sprite,
-// so billboards, ground decals and walls all share this one shader.
-import lighting;
+// so billboards, ground decals and walls all share this one shader. Compiled together
+// with a surface shader, which has shade().
+import mist.surface;
 
 struct Instance
 {
@@ -9,15 +10,11 @@ struct Instance
     [[vk::location(2)]] float3 up;
     [[vk::location(3)]] float4 uv;    // u0 v0 u1 v1
     [[vk::location(4)]] float4 color;
-    [[vk::location(5)]] float3 pivot; // z: how to light it, one of the values below
+    [[vk::location(5)]] float3 pivot; // z: the Kind
 
     float3 world_at(float2 corner) { return origin + right * corner.x + up * corner.y; }
     float2 uv_at(float2 corner) { return float2(lerp(uv.x, uv.z, corner.x), lerp(uv.w, uv.y, corner.y)); }
 };
-
-static const float kUnlit = 0;
-static const float kSurface = 1;  // lies or stands as it looks: ground, walls
-static const float kStanding = 2; // turns to the camera
 
 struct Varyings
 {
@@ -25,7 +22,7 @@ struct Varyings
     [[vk::location(0)]] float2 uv;
     [[vk::location(1)]] float4 color;
     [[vk::location(2)]] float3 world;
-    [[vk::location(3)]] float3 axis; // see light_standing
+    [[vk::location(3)]] float3 axis; // see Surface
     [[vk::location(4)]] nointerpolation float3 normal;
     [[vk::location(5)]] nointerpolation float kind;
 };
@@ -57,11 +54,15 @@ Varyings vs_main(Instance inst, uint vertex : SV_VulkanVertexID)
 
 float3 shade(Varyings v, float3 color)
 {
-    if (v.kind == kUnlit)
-        return color;
-    if (v.kind == kStanding)
-        return color * light_standing(v.world, v.axis);
-    return color * light_surface(v.world, normalize(v.normal));
+    Surface s;
+    s.color = color;
+    s.position = v.world;
+    s.normal = normalize(v.normal);
+    s.uv = v.uv;
+    s.pixel = v.position.xy;
+    s.kind = Kind(int(v.kind));
+    s.axis = v.axis;
+    return shade(s);
 }
 
 // Opaque sprites with hard edges: writes depth, needs no sorting.

@@ -10,6 +10,9 @@ namespace mist {
 // `path` is relative to the assets directory. Throws if it cannot be read.
 std::vector<uint8_t> read_asset(const std::string& path);
 
+// A compiled shader of the game, by its file name. Throws if it cannot be read.
+std::vector<uint32_t> read_shader(const std::string& file);
+
 struct Pixels {
     int width = 0, height = 0;
     std::vector<uint8_t> rgba; // sRGB, 4 bytes each, top row first, no padding

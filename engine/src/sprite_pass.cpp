@@ -8,36 +8,16 @@
 
 #include <glm/gtc/packing.hpp>
 
-#include "sprite.spv.h"
+#include "lit_sprite.spv.h"
 
 namespace mist {
 
-SpritePass::SpritePass(Gpu& gpu, Textures& textures, const Lighting& lighting)
-    : gpu_(gpu), textures_(textures), lighting_(lighting) {
-    layout_ = create_pipeline_layout(gpu_, {lighting_.layout(), textures_.layout()}, 0, 0);
+SpritePass::SpritePass(Gpu& gpu, Textures& textures, const Lighting& lighting, const SettingsBuffer& settings)
+    : gpu_(gpu), textures_(textures), lighting_(lighting), settings_(settings) {
+    layout_ = create_pipeline_layout(gpu_, {lighting_.layout(), textures_.layout(), settings_.layout()}, 0, 0);
 
-    PipelineDesc desc;
-    desc.layout = layout_;
-    desc.module = create_shader(gpu_, reinterpret_cast<const uint32_t*>(sprite_spv), sizeof(sprite_spv));
-    desc.binding = {0, sizeof(Instance), VK_VERTEX_INPUT_RATE_INSTANCE};
-    desc.attributes = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Instance, origin)},
-                       {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Instance, right)},
-                       {2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Instance, up)},
-                       {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Instance, uv)},
-                       {4, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(Instance, color)},
-                       {5, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Instance, pivot)}};
-    desc.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
-    desc.color_format = gpu_.surface_format.format;
-    desc.depth_format = gpu_.depth_format;
-    desc.vertex = "vs_main";
-    desc.fragment = "fs_cutout";
-    cutout_ = create_pipeline(gpu_, desc);
-    desc.fragment = "fs_blend";
-    desc.blend = true;
-    blend_ = create_pipeline(gpu_, desc);
-
-    desc.blend = false;
-    desc.color_format = VK_FORMAT_UNDEFINED;
+    PipelineDesc desc = describe();
+    desc.module = create_shader(gpu_, reinterpret_cast<const uint32_t*>(lit_sprite_spv), sizeof(lit_sprite_spv));
     desc.depth_format = Lighting::kShadowFormat;
     desc.vertex = "vs_shadow";
     desc.fragment = "fs_shadow";
@@ -47,10 +27,42 @@ SpritePass::SpritePass(Gpu& gpu, Textures& textures, const Lighting& lighting)
 
 SpritePass::~SpritePass() {
     for (Buffer& b : instances_) gpu_.destroy(b);
-    vkDestroyPipeline(gpu_.device, cutout_, nullptr);
-    vkDestroyPipeline(gpu_.device, blend_, nullptr);
+    for (Shader& s : shaders_)
+        for (PerTarget* p : {&s.cutout, &s.blend}) destroy(gpu_, *p);
     vkDestroyPipeline(gpu_.device, shadow_, nullptr);
     vkDestroyPipelineLayout(gpu_.device, layout_, nullptr);
+}
+
+PipelineDesc SpritePass::describe() const {
+    PipelineDesc desc;
+    desc.layout = layout_;
+    desc.binding = {0, sizeof(Instance), VK_VERTEX_INPUT_RATE_INSTANCE};
+    desc.attributes = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Instance, origin)},
+                       {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Instance, right)},
+                       {2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Instance, up)},
+                       {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Instance, uv)},
+                       {4, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(Instance, color)},
+                       {5, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Instance, pivot)}};
+    desc.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    return desc;
+}
+
+void SpritePass::set_shader(uint32_t id, std::span<const uint32_t> spirv) {
+    PipelineDesc desc = describe();
+    desc.module = create_shader(gpu_, spirv.data(), spirv.size_bytes());
+    desc.depth_format = gpu_.depth_format;
+    desc.vertex = "vs_main";
+    Shader made;
+    desc.fragment = "fs_cutout";
+    made.cutout = create_per_target(gpu_, desc);
+    desc.fragment = "fs_blend";
+    desc.blend = true;
+    made.blend = create_per_target(gpu_, desc);
+    vkDestroyShaderModule(gpu_.device, desc.module, nullptr);
+    if (id == shaders_.size()) shaders_.emplace_back();
+    destroy(gpu_, shaders_[id].cutout);
+    destroy(gpu_, shaders_[id].blend);
+    shaders_[id] = made;
 }
 
 void SpritePass::prepare(const Camera& camera, const Sun& sun, int frame) {
@@ -92,7 +104,7 @@ void SpritePass::prepare(const Camera& camera, const Sun& sun, int frame) {
             up = t.rotation * vec3(0, 1, 0);
         }
         const bool standing = s.facing == Facing::Upright || s.facing == Facing::FaceCamera;
-        const float lighting = !s.lit ? 0.0f : standing ? 2.0f : 1.0f; // see shaders/sprite.slang
+        const float lighting = !s.lit ? 0.0f : standing ? 2.0f : 1.0f; // the Kind in shaders/mist/surface.slang
         const vec2 size = s.size * vec2(t.scale);
         right *= size.x;
         up *= size.y;
@@ -121,6 +133,12 @@ void SpritePass::add_to_batch(std::vector<Batch>& batches, VkDescriptorSet textu
     if (batches.empty() || batches.back().texture != texture || batches.back().blend != blend)
         batches.push_back({texture, instance, 0, blend});
     ++batches.back().count;
+}
+
+void SpritePass::draw(VkCommandBuffer cmd, int frame, uint32_t shader, Target target, uint32_t settings) const {
+    settings_.bind(cmd, layout_, frame, settings);
+    draw(cmd, frame, shaders_[shader].cutout[size_t(target)], batches_, false);
+    draw(cmd, frame, shaders_[shader].blend[size_t(target)], batches_, true);
 }
 
 void SpritePass::draw(VkCommandBuffer cmd, int frame, VkPipeline pipeline, const std::vector<Batch>& batches,

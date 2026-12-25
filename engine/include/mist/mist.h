@@ -6,16 +6,14 @@
 #include <mist/camera.h>
 #include <mist/collision.h>
 #include <mist/components.h>
+#include <mist/input.h>
 #include <mist/light.h>
+#include <mist/log.h>
 #include <mist/model.h>
-#include <mist/pointer.h>
 #include <mist/scene.h>
 #include <mist/style.h>
 #include <mist/ui.h>
 
-#include <SDL3/SDL_scancode.h>
-
-#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -24,24 +22,6 @@
 #include <vector>
 
 namespace mist {
-
-struct Input {
-    // Movement with length <= 1; x is right, y is up. WASD, arrow keys, or the
-    // stick on touch screens.
-    vec2 move{0};
-    // Space, or the button on touch screens. True for one update.
-    bool action = false;
-    // Fingers and the mouse, without those that started on a button or a touch control:
-    // these never get here. The mouse is listed while it is over the window.
-    std::vector<Pointer> pointers;
-    bool touch = false; // the player last used a finger, not the keyboard or mouse
-
-    bool down(SDL_Scancode key) const { return down_[key]; }
-    bool pressed(SDL_Scancode key) const { return pressed_[key]; } // true for one update
-
-    std::array<bool, SDL_SCANCODE_COUNT> down_{};
-    std::array<bool, SDL_SCANCODE_COUNT> pressed_{};
-};
 
 struct Config {
     std::string title = "game";

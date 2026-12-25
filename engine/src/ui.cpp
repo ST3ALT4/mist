@@ -1,5 +1,7 @@
 #include "ui.h"
 
+#include "internal.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -115,14 +117,14 @@ void Ui::Impl::begin_frame(vec2 pixels, const Rect& safe_pixels, float scale) {
     items.clear();
 }
 
-void Ui::Impl::end_frame(const TouchControls& controls, bool show_controls) {
+void Ui::Impl::end_frame(const TouchControls& controls, const Input& input) {
     pointers.end_frame();
-    if (!show_controls) return;
+    if (!input.touch) return;
     const size_t game_items = items.size();
     // Light on dark, to be seen over any scene.
     const vec4 faint(vec3(controls.color), controls.color.a * 0.5f), dark(vec3(0), controls.color.a * 0.6f);
 
-    if (controls.stick) {
+    if (Internal::of(input).uses(OnScreen::Stick)) {
         const bool held = pointers.stick_held();
         const float radius = controls.stick_size * 0.5f;
         // While nobody holds it, it waits where a thumb is likely to be.
@@ -137,17 +139,17 @@ void Ui::Impl::end_frame(const TouchControls& controls, bool show_controls) {
         disc(base, radius, controls.color, 4);
         disc(base + thumb, radius * 0.45f, held ? controls.color : faint, 0);
     }
-    if (controls.action) {
-        const Rect r = action_rect(screen, controls);
-        const float radius = controls.action_size * 0.5f;
-        const bool held = pointers.action_held();
+    if (Internal::of(input).uses(OnScreen::Button)) {
+        const Rect r = on_screen_button_rect(screen, controls);
+        const float radius = controls.button_size * 0.5f;
+        const bool held = pointers.on_screen_button_held();
         add_box(r, held ? controls.color : dark, radius, 0);
         add_box(r, controls.color, radius, 4);
-        if (!controls.action_label.empty() && !fonts.empty()) {
-            TextStyle style{.size = controls.action_size * 0.24f, .color = {vec3(controls.color), 0.9f}};
-            const float width = fonts.layout(controls.action_label, style).size.x;
-            style.size *= std::min(1.0f, controls.action_size * 0.8f / std::max(width, 1.0f));
-            add_text(controls.action_label, {r.center(), Anchor::Center}, style);
+        if (!controls.button_label.empty() && !fonts.empty()) {
+            TextStyle style{.size = controls.button_size * 0.24f, .color = {vec3(controls.color), 0.9f}};
+            const float width = fonts.layout(controls.button_label, style).size.x;
+            style.size *= std::min(1.0f, controls.button_size * 0.8f / std::max(width, 1.0f));
+            add_text(controls.button_label, {r.center(), Anchor::Center}, style);
         }
     }
     std::rotate(items.begin(), items.begin() + long(game_items), items.end());

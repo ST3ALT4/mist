@@ -27,10 +27,10 @@ public:
     void cancel(uint64_t id, Input& input);
     void cancel_all(Input& input);
     void mouse_left(Input& input); // the window
-    void use_keyboard(Input& input);
+    void use_keyboard(Input& input); // or a gamepad
 
     // Lets go of controls that the game has turned off.
-    void apply(const TouchControls& controls);
+    void apply(Input& input);
     vec2 stick(const TouchControls& controls) const; // y is up, length <= 1
     // The engine calls this after each update, so that each update sees a change once.
     static void end_update(Input& input);
@@ -46,10 +46,10 @@ public:
 
     bool stick_held() const { return find_owner(Owner::Stick) != nullptr; }
     vec2 stick_start() const { return stick_start_; }
-    bool action_held() const { return find_owner(Owner::Action) != nullptr; }
+    bool on_screen_button_held() const { return find_owner(Owner::OnScreenButton) != nullptr; }
 
 private:
-    enum class Owner { Game, Button, Stick, Action, Nobody };
+    enum class Owner { Game, Button, Stick, OnScreenButton, Nobody };
     struct Press {
         uint64_t id;
         vec2 position;
@@ -73,7 +73,7 @@ private:
     bool mouse_inside_ = false;
 };
 
-// In UI units; the action button is a circle in this.
-Rect action_rect(const Screen& screen, const TouchControls& controls);
+// In UI units; the button is a circle in this.
+Rect on_screen_button_rect(const Screen& screen, const TouchControls& controls);
 
 } // namespace mist

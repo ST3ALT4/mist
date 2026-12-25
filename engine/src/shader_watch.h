@@ -1,12 +1,12 @@
 // Compiles the game's shaders again when their files change, while it runs.
 #pragma once
 
-#include <SDL3/SDL.h>
-
 #include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
+
+struct SDL_Process;
 
 namespace mist {
 

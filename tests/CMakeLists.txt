@@ -12,7 +12,7 @@ if(NOT MSVC)
 endif()
 include(../cmake/mist.cmake)
 
-add_executable(unit main.cpp animation.cpp audio.cpp collision.cpp ecs.cpp gltf.cpp lighting.cpp meshes.cpp settings.cpp slots.cpp text.cpp
+add_executable(unit main.cpp animation.cpp audio.cpp collision.cpp ecs.cpp gltf.cpp input.cpp lighting.cpp meshes.cpp settings.cpp slots.cpp text.cpp
   ui.cpp)
 target_include_directories(unit PRIVATE ../engine/src) # for the parts games do not see
 target_compile_definitions(unit PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
@@ -33,7 +33,10 @@ add_executable(collision_bench EXCLUDE_FROM_ALL collision_bench.cpp) # run by ha
 target_include_directories(collision_bench PRIVATE ../engine/src)
 target_link_libraries(collision_bench PRIVATE mist)
 
+add_test(NAME headers COMMAND ${CMAKE_COMMAND} -DENGINE=${MIST_SDK}/engine -P ${CMAKE_CURRENT_SOURCE_DIR}/headers.cmake)
+
 mist_add_game(overlay overlay.cpp)
+target_link_libraries(overlay PRIVATE SDL3::SDL3) # to send events
 add_subdirectory(styles)
 add_subdirectory(scenes)
 target_compile_definitions(unit PRIVATE SHADERS="${CMAKE_CURRENT_BINARY_DIR}/styles/bin/shaders")

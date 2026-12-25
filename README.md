@@ -115,6 +115,38 @@ message; a handle whose file has been unloaded is only reported in the log.
 For a pause menu, call `freeze()` in each update that is to be skipped. Characters, animations
 and sounds then stand still; the music plays on.
 
+## Input
+
+A game names what the player can do, once, in `Game::init`, with all the ways to do it:
+
+    engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick});
+    engine.input.action("jump", {Key::Space, Pad::South, OnScreen::Button});
+    engine.input.action("menu", {Key::Escape, Pad::Start});
+
+    vec3 walk = camera.on_ground(input.stick("move")) * 4.0f;      // in Scene::update
+    if (input.pressed("jump")) ...                                 // also down() and released()
+
+Asking for a name that was never given stops the game with a message that lists the names there
+are. Giving a name again replaces its keys, for a settings menu. Keys are meant by their place on
+a US keyboard, so WASD is in the same spot on every one. Any other four keys make a stick with
+`Keys{.up = Key::I, .down = Key::K, .left = Key::J, .right = Key::L}`. Single keys can be asked
+for without a name: `input.pressed(Key::F1)`.
+
+Gamepads can be plugged in at any time, and all act as one. `Pad::South` is the lowest of the
+four buttons: A on an Xbox pad, cross on a PlayStation one.
+
+What only makes sense at times can go into a group, and be turned off as a whole:
+
+    engine.input.action("jump", {Key::Space, OnScreen::Button}, {.group = "walking"});
+    engine.input.enable("walking", !paused);
+
+On a phone the player sees a stick at the lower left, which moves to where the thumb lands, and a
+button at the lower right: each if something that is on uses `OnScreen::Stick` or
+`OnScreen::Button`. They hide while keys, a gamepad or the mouse are used. `engine.controls` says
+how they look, such as `engine.controls.button_label = "Jump"`.
+
+`input.pointers` lists all other fingers, and the mouse, in UI units and in pixels.
+
 ## Entities
 
 A scene creates entities in its `world` from components, which are plain structs.
@@ -147,10 +179,10 @@ A `Character` walks, jumps, climbs steps, slides along walls and rides moving bo
     Entity hero = world.create(Transform{}, Sprite{}, Character{}, Collider::capsule(0.6f, 1.5f));
 
     Character& c = world.get<Character>(hero); // in Scene::update
-    const vec3 walk = camera.on_ground(input.move) * 4.0f; // up is away from the camera
+    const vec3 walk = camera.on_ground(input.stick("move")) * 4.0f; // up is away from the camera
     c.velocity.x = walk.x;
     c.velocity.z = walk.z;
-    if (input.action && c.grounded) c.velocity.y = 7;
+    if (input.pressed("jump") && c.grounded) c.velocity.y = 7;
 
 `collision` has `raycast()`, `overlap()` and `touches()`, the list of what is
 inside colliders marked `trigger`. Each update runs in this order, so what the game
@@ -309,17 +341,6 @@ touch controls never hear of it. It counts as a click when it is let go on the s
 the click waits until `button()` is called, so call it from `draw`, which runs once per frame,
 rather than from `update`, which may run several times or not at all.
 
-## Touch
-
-On a phone the player sees a stick at the lower left, which moves to where the thumb lands,
-and a button at the lower right. They give `input.move` and `input.action`, as WASD and Space do,
-and hide while a keyboard or mouse is used. `engine.controls` changes them or turns them off:
-
-    engine.controls.action_label = "Jump";
-    engine.controls.stick = false;
-
-`input.pointers` lists all other fingers, and the mouse, in UI units and in pixels.
-
 ## Tests
 
     cmake -S tests -B build/tests -G Ninja && cmake --build build/tests
@@ -339,11 +360,12 @@ and hide while a keyboard or mouse is used. `engine.controls` changes them or tu
 | `engine/include/mist/model.h`, `light.h` | models, the sun and point lights |
 | `engine/include/mist/style.h` | how the scene is drawn: shaders, effects and their settings |
 | `engine/include/mist/ui.h`, `font.h` | text, images and buttons on the screen |
-| `engine/include/mist/pointer.h` | fingers, the mouse and the touch controls |
+| `engine/include/mist/input.h`, `pointer.h` | keys, gamepads and named actions; fingers, the mouse and the touch controls |
 | `engine/src/app.cpp`, `scene.cpp` | loop, lifecycle; changing scenes |
 | `engine/src/library.cpp`, `slots.h` | loaded files and who needs them; handles |
 | `engine/src/internal.h` | what the engine can do with the public classes and games cannot |
-| `engine/src/input.cpp`, `pointers.cpp` | keys, fingers and the mouse; who a press belongs to |
+| `engine/src/input_state.cpp`, `pointers.cpp` | what is held and what it is called; who a press belongs to |
+| `engine/src/input.cpp`, `window.cpp`, `log.cpp` | the system's side of these, through SDL, which games never see |
 | `engine/src/collision.cpp`, `shapes.cpp` | moving characters; the geometry of each shape |
 | `engine/src/triangles.cpp` | finds the triangles of a solid model near a place |
 | `engine/src/renderer.cpp` | puts a frame together from the passes |
@@ -374,4 +396,5 @@ Works on Linux. The Windows code paths are untested. Android works on the one ph
 tried so far (Adreno 810, Android 17), without release signing. Sound is checked by
 measuring it, not yet by ear. Buttons need a finger or the mouse: keys and gamepads
 cannot reach them. No text input yet.
+Gamepads are tested with made-up events only, not yet with a real one.
 Game shaders cannot move vertices, use textures of their own or differ between objects yet.

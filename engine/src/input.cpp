@@ -1,8 +1,12 @@
 #include "input.h"
 
 #include "internal.h"
+#include "log.h"
 
 #include <algorithm>
+#include <iterator>
+#include <optional>
+#include <string>
 
 namespace mist {
 
@@ -39,17 +43,97 @@ vec2 mouse_position(Engine& engine, SDL_Window* window, float x, float y) {
     return vec2(x, y) / vec2(std::max(w, 1), std::max(h, 1)) * engine.ui.size();
 }
 
+// In the order of Key.
+constexpr SDL_Scancode kKeys[] = {
+    SDL_SCANCODE_A, SDL_SCANCODE_B, SDL_SCANCODE_C, SDL_SCANCODE_D, SDL_SCANCODE_E, SDL_SCANCODE_F, SDL_SCANCODE_G,
+    SDL_SCANCODE_H, SDL_SCANCODE_I, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_L, SDL_SCANCODE_M, SDL_SCANCODE_N,
+    SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_Q, SDL_SCANCODE_R, SDL_SCANCODE_S, SDL_SCANCODE_T, SDL_SCANCODE_U,
+    SDL_SCANCODE_V, SDL_SCANCODE_W, SDL_SCANCODE_X, SDL_SCANCODE_Y, SDL_SCANCODE_Z,
+    SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3, SDL_SCANCODE_4, SDL_SCANCODE_5, SDL_SCANCODE_6, SDL_SCANCODE_7,
+    SDL_SCANCODE_8, SDL_SCANCODE_9, SDL_SCANCODE_0,
+    SDL_SCANCODE_RETURN, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_TAB, SDL_SCANCODE_SPACE,
+    SDL_SCANCODE_MINUS, SDL_SCANCODE_EQUALS, SDL_SCANCODE_LEFTBRACKET, SDL_SCANCODE_RIGHTBRACKET,
+    SDL_SCANCODE_BACKSLASH, SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_APOSTROPHE, SDL_SCANCODE_GRAVE, SDL_SCANCODE_COMMA,
+    SDL_SCANCODE_PERIOD, SDL_SCANCODE_SLASH,
+    SDL_SCANCODE_F1, SDL_SCANCODE_F2, SDL_SCANCODE_F3, SDL_SCANCODE_F4, SDL_SCANCODE_F5, SDL_SCANCODE_F6,
+    SDL_SCANCODE_F7, SDL_SCANCODE_F8, SDL_SCANCODE_F9, SDL_SCANCODE_F10, SDL_SCANCODE_F11, SDL_SCANCODE_F12,
+    SDL_SCANCODE_INSERT, SDL_SCANCODE_HOME, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_DELETE, SDL_SCANCODE_END,
+    SDL_SCANCODE_PAGEDOWN,
+    SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT, SDL_SCANCODE_DOWN, SDL_SCANCODE_UP,
+    SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_LALT, SDL_SCANCODE_RCTRL, SDL_SCANCODE_RSHIFT,
+    SDL_SCANCODE_RALT,
+};
+static_assert(std::size(kKeys) == Internal::InputState::kKeys);
+static_assert(kKeys[size_t(Key::Space)] == SDL_SCANCODE_SPACE && kKeys[size_t(Key::Slash)] == SDL_SCANCODE_SLASH &&
+              kKeys[size_t(Key::F12)] == SDL_SCANCODE_F12 && kKeys[size_t(Key::Up)] == SDL_SCANCODE_UP &&
+              kKeys[size_t(Key::RightAlt)] == SDL_SCANCODE_RALT);
+
 void key(Engine& engine, const SDL_KeyboardEvent& e) {
-    Input& input = engine.input;
-    if (e.scancode < 0 || e.scancode >= SDL_SCANCODE_COUNT) return;
-    if (!e.down) {
-        input.down_[e.scancode] = false;
-    } else if (!e.repeat) {
-        input.down_[e.scancode] = input.pressed_[e.scancode] = true;
-        if (e.scancode == SDL_SCANCODE_SPACE) input.action = true;
-        // A phone's back button is no sign of a keyboard.
-        if (e.scancode != SDL_SCANCODE_AC_BACK) Internal::of(engine.ui).pointers.use_keyboard(input);
+    if (e.repeat) return;
+    const auto found = std::find(std::begin(kKeys), std::end(kKeys), e.scancode);
+    if (found != std::end(kKeys)) Internal::of(engine.input).keys[size_t(found - std::begin(kKeys))].set(e.down);
+    // A phone's back button is no sign of a keyboard.
+    if (e.down && e.scancode != SDL_SCANCODE_AC_BACK) Internal::of(engine.ui).pointers.use_keyboard(engine.input);
+}
+
+std::optional<Pad> pad_button(uint8_t button) {
+    switch (button) {
+    case SDL_GAMEPAD_BUTTON_SOUTH: return Pad::South;
+    case SDL_GAMEPAD_BUTTON_EAST: return Pad::East;
+    case SDL_GAMEPAD_BUTTON_WEST: return Pad::West;
+    case SDL_GAMEPAD_BUTTON_NORTH: return Pad::North;
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return Pad::LeftShoulder;
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return Pad::RightShoulder;
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return Pad::LeftStickPress;
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return Pad::RightStickPress;
+    case SDL_GAMEPAD_BUTTON_START: return Pad::Start;
+    case SDL_GAMEPAD_BUTTON_BACK: return Pad::Back;
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return Pad::Up;
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return Pad::Down;
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return Pad::Left;
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return Pad::Right;
+    default: return {};
     }
+}
+
+// True if the player did something with it.
+bool gamepad_axis(Internal::InputState& state, const SDL_GamepadAxisEvent& e) {
+    const float value = std::max(float(e.value) / 32767, -1.0f);
+    if (e.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+        const Pad trigger = e.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? Pad::LeftTrigger : Pad::RightTrigger;
+        // Is let go further out than it is pressed, or it would flutter in between.
+        const bool held = state.gamepads[e.which].down[size_t(trigger)];
+        return state.set_pad_button(e.which, trigger, value > (held ? 0.35f : 0.5f));
+    }
+    const bool right = e.axis == SDL_GAMEPAD_AXIS_RIGHTX || e.axis == SDL_GAMEPAD_AXIS_RIGHTY;
+    vec2 stick = state.gamepads[e.which].sticks[right];
+    if (e.axis == SDL_GAMEPAD_AXIS_LEFTX || e.axis == SDL_GAMEPAD_AXIS_RIGHTX) stick.x = value;
+    else stick.y = -value;
+    return state.set_pad_stick(e.which, right ? Pad::RightStick : Pad::LeftStick, stick);
+}
+
+void gamepad(Engine& engine, const SDL_Event& e) {
+    auto& state = Internal::of(engine.input);
+    bool used = false;
+    switch (e.type) {
+    case SDL_EVENT_GAMEPAD_ADDED:
+        if (SDL_Gamepad* added = SDL_OpenGamepad(e.gdevice.which)) {
+            const char* name = SDL_GetGamepadName(added);
+            log(std::string("gamepad: ") + (name ? name : "unknown"));
+        }
+        break;
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        state.remove_gamepad(e.gdevice.which);
+        SDL_CloseGamepad(SDL_GetGamepadFromID(e.gdevice.which));
+        break;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        used = gamepad_axis(state, e.gaxis);
+        break;
+    default:
+        if (const std::optional<Pad> button = pad_button(e.gbutton.button))
+            used = state.set_pad_button(e.gbutton.which, *button, e.gbutton.down);
+    }
+    if (used) Internal::of(engine.ui).pointers.use_keyboard(engine.input);
 }
 
 } // namespace
@@ -60,6 +144,13 @@ void handle_input(Engine& engine, SDL_Window* window, const SDL_Event& e) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
         key(engine, e.key);
+        break;
+    case SDL_EVENT_GAMEPAD_ADDED:
+    case SDL_EVENT_GAMEPAD_REMOVED:
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        gamepad(engine, e);
         break;
     case SDL_EVENT_FINGER_DOWN:
     case SDL_EVENT_FINGER_MOTION:
@@ -91,30 +182,18 @@ void handle_input(Engine& engine, SDL_Window* window, const SDL_Event& e) {
 }
 
 void release_input(Engine& engine) {
-    Input& input = engine.input;
-    Internal::of(engine.ui).pointers.cancel_all(input);
-    input.down_.fill(false);
-    input.pressed_.fill(false);
-    input.action = false;
+    Internal::of(engine.ui).pointers.cancel_all(engine.input);
+    Internal::of(engine.input).drop_all();
 }
 
 void begin_update(Engine& engine) {
-    Input& in = engine.input;
-    auto axis = [&](SDL_Scancode a, SDL_Scancode a2, SDL_Scancode b, SDL_Scancode b2) {
-        return float(in.down(b) || in.down(b2)) - float(in.down(a) || in.down(a2));
-    };
-    vec2 move(axis(SDL_SCANCODE_A, SDL_SCANCODE_LEFT, SDL_SCANCODE_D, SDL_SCANCODE_RIGHT),
-              axis(SDL_SCANCODE_S, SDL_SCANCODE_DOWN, SDL_SCANCODE_W, SDL_SCANCODE_UP));
     Pointers& pointers = Internal::of(engine.ui).pointers;
-    pointers.apply(engine.controls);
-    move += pointers.stick(engine.controls);
-    const float len = glm::length(move);
-    in.move = len > 1.0f ? move / len : move;
+    pointers.apply(engine.input);
+    Internal::of(engine.input).on_screen_stick = pointers.stick(engine.controls);
 }
 
 void end_update(Engine& engine) {
-    engine.input.action = false;
-    engine.input.pressed_.fill(false);
+    Internal::of(engine.input).end_update();
     Pointers::end_update(engine.input);
 }
 

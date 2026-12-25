@@ -25,6 +25,8 @@ struct Player {
     Player() {
         std::ifstream in(FONT_FILE, std::ios::binary);
         Internal::of(ui).fonts.load({std::istreambuf_iterator<char>(in), {}}, "DejaVuSans.ttf");
+        input.stick("move", {OnScreen::Stick}, {.group = "play"});
+        input.action("jump", {Key::Space, OnScreen::Button}, {.group = "play"});
         input.touch = true;
         Internal::of(ui).begin_frame({1280, 720}, {vec2(0), vec2(1280, 720)}, 1);
     }
@@ -38,13 +40,13 @@ struct Player {
     void frame(int updates, Draw&& draw) {
         Internal::of(ui).begin_frame({1280, 720}, {vec2(0), vec2(1280, 720)}, 1);
         for (int i = 0; i < updates; ++i) {
-            pointers.apply(controls);
-            updates_with_action += input.action;
-            input.action = false;
+            pointers.apply(input);
+            updates_with_action += input.pressed("jump");
+            Internal::of(input).end_update();
             Pointers::end_update(input);
         }
         draw(ui);
-        Internal::of(ui).end_frame(controls, input.touch);
+        Internal::of(ui).end_frame(controls, input);
     }
 };
 
@@ -224,7 +226,7 @@ TEST(two_fingers_on_the_stick_and_the_action_button) {
     Player p;
     auto draw = [](Ui&) {};
     p.frame(1, draw);
-    const vec2 action = action_rect(Internal::of(p.ui).screen, p.controls).center();
+    const vec2 action = on_screen_button_rect(Internal::of(p.ui).screen, p.controls).center();
     p.down(1, kStick);
     CHECK(p.stick() == vec2(0));
     p.move(1, kStick + vec2(0, -42.5f)); // half way up
@@ -279,15 +281,15 @@ TEST(turning_the_controls_off_lets_go) {
     Player p;
     p.down(1, kStick);
     p.move(1, kStick + vec2(80, 0));
-    p.controls.stick = p.controls.action = false;
+    p.input.enable("play", false);
     p.frame(1, [](Ui&) {});
     CHECK(p.stick() == vec2(0));
-    p.controls.stick = p.controls.action = true;
+    p.input.enable("play", true);
     CHECK(p.stick() == vec2(0)); // the thumb must be put down again
     p.up(1);
-    p.controls.stick = p.controls.action = false;
-    p.down(1, action_rect(Internal::of(p.ui).screen, p.controls).center());
-    CHECK(!p.input.action && p.input.pointers.size() == 1); // now it is the game's
+    p.input.enable("play", false);
+    p.down(1, on_screen_button_rect(Internal::of(p.ui).screen, p.controls).center());
+    CHECK(!p.input.pressed("jump") && p.input.pointers.size() == 1); // now it is the game's
 }
 
 TEST(controls_show_for_touch_only) {
@@ -327,7 +329,7 @@ TEST(games_see_the_other_pointers) {
     CHECK(p.input.pointers.size() == 1 && !p.input.pointers[0].down && !p.input.pointers[0].pressed);
     p.up(0);
     p.down(0, kOff);
-    CHECK(p.input.pointers[0].down && p.input.pointers[0].pressed && !p.input.action); // no jump, no stick
+    CHECK(p.input.pointers[0].down && p.input.pointers[0].pressed && !p.input.pressed("jump")); // no jump, no stick
     p.frame(1, button);
     CHECK(p.input.pointers[0].down && !p.input.pointers[0].pressed);
     CHECK(button.clicks == 1);

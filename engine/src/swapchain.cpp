@@ -1,5 +1,7 @@
 #include "swapchain.h"
 
+#include "window.h"
+
 #include <algorithm>
 
 namespace mist {
@@ -10,10 +12,9 @@ bool Swapchain::create() {
 
     VkExtent2D size = caps.currentExtent;
     if (size.width == UINT32_MAX) { // the surface takes its size from us, e.g. on Wayland
-        int w = 0, h = 0;
-        SDL_GetWindowSizeInPixels(gpu_.window, &w, &h);
-        size.width = std::clamp(uint32_t(w), caps.minImageExtent.width, caps.maxImageExtent.width);
-        size.height = std::clamp(uint32_t(h), caps.minImageExtent.height, caps.maxImageExtent.height);
+        const glm::ivec2 window = size_in_pixels(gpu_.window);
+        size.width = std::clamp(uint32_t(window.x), caps.minImageExtent.width, caps.maxImageExtent.width);
+        size.height = std::clamp(uint32_t(window.y), caps.minImageExtent.height, caps.maxImageExtent.height);
     }
     if (size.width == 0 || size.height == 0) return false;
 

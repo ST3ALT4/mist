@@ -1,6 +1,7 @@
 #include "style_shaders.h"
 
 #include "assets.h"
+#include "log.h"
 
 #include <stdexcept>
 #include <utility>
@@ -88,9 +89,9 @@ void StyleShaders::reload() {
                 if (fresh.code == entries[i].code) continue;
                 if (surface) use_surface(i, std::move(fresh));
                 else use_effect(i, std::move(fresh));
-                SDL_Log("reloaded shader '%s'", name.c_str());
+                log("reloaded shader '" + name + "'");
             } catch (const std::exception& e) {
-                SDL_LogError(SDL_LOG_CATEGORY_RENDER, "shader '%s' stays as it was: %s", name.c_str(), e.what());
+                log_error("shader '" + name + "' stays as it was: " + e.what());
             }
         }
     }
@@ -109,8 +110,7 @@ uint32_t StyleShaders::add_settings(EffectShader shader, const Settings& setting
 uint32_t StyleShaders::add(Entry& entry, const Settings& settings) {
     std::string problem = pack_settings(settings, entry.slots, settings_.add());
     if (problem != entry.problem) {
-        if (!problem.empty())
-            SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "shader '%s' %s", entry.name.c_str(), problem.c_str());
+        if (!problem.empty()) warn("shader '" + entry.name + "' " + problem);
         entry.problem = std::move(problem);
     }
     return settings_.count() - 1;

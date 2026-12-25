@@ -3,12 +3,13 @@
 
 #include <mist/components.h>
 
-#include <SDL3/SDL.h>
 #include <volk.h>
 #include <vk_mem_alloc.h>
 
 #include <functional>
 #include <string>
+
+struct SDL_Window;
 
 namespace mist {
 

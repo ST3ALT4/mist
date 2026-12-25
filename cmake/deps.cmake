@@ -34,7 +34,7 @@ mist_dep(STB_DIR  stb 21866938dc8288aec83f31bb02e655a0d3847cd7 https://github.co
 
 # Use the system SDL when it is new enough (3.4 has the PNG loader), else build it.
 if(NOT ANDROID)
-  find_package(SDL3 3.4 QUIET CONFIG)
+  find_package(SDL3 3.4 QUIET CONFIG GLOBAL)
 endif()
 if(NOT SDL3_FOUND)
   mist_dep(SDL_DIR sdl release-3.4.22 https://github.com/libsdl-org/SDL)

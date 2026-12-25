@@ -47,7 +47,6 @@ public:
     void init(Engine& engine) override {
         const Texture tree = load_texture("tree.png");
         coin_ = load_texture("coin.png");
-        engine.controls.action_label = "Jump";
         camera.distance = 15.0f;
 
         const float size = kHalfSize * 2 + 2;
@@ -73,13 +72,13 @@ public:
         time_ += dt;
 
         vec3& position = world.get<Transform>(hero_).position;
-        const vec2 move = engine.input.move;
+        const vec2 move = engine.input.stick("move");
         position += vec3(move.x, 0, -move.y) * 5.0f * dt;
         position.x = std::clamp(position.x, -kHalfSize, kHalfSize);
         position.z = std::clamp(position.z, -kHalfSize, kHalfSize);
         if (move.x != 0) world.get<Sprite>(hero_).uv = move.x < 0 ? vec4(1, 0, 0, 1) : vec4(0, 0, 1, 1);
 
-        if (position.y == 0 && engine.input.action) velocity_y_ = 6.0f;
+        if (position.y == 0 && engine.input.pressed("jump")) velocity_y_ = 6.0f;
         velocity_y_ -= 18.0f * dt;
         position.y += velocity_y_ * dt;
         if (position.y <= 0) position.y = velocity_y_ = 0;
@@ -93,7 +92,7 @@ public:
                 ++collected_;
             }
         });
-        if (engine.input.pressed(SDL_SCANCODE_ESCAPE)) engine.quit();
+        if (engine.input.pressed(Key::Escape)) engine.quit();
     }
 
     void draw(Engine& engine, float alpha) override {
@@ -122,6 +121,9 @@ class MeadowGame : public Game {
 public:
     void configure(Config& config) override { config.title = "Meadow"; }
     void init(Engine& engine) override {
+        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick});
+        engine.input.action("jump", {Key::Space, Pad::South, OnScreen::Button});
+        engine.controls.button_label = "Jump";
         engine.load_font("DejaVuSans.ttf");
         engine.go_to<Meadow>();
     }

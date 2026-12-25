@@ -15,8 +15,8 @@ public:
     }
 
     void update(Engine& engine) override {
-        world.get<Transform>(hero_).position += camera.on_ground(engine.input.move) * 4.0f * dt;
-        if (engine.input.pressed(SDL_SCANCODE_ESCAPE)) engine.quit();
+        world.get<Transform>(hero_).position += camera.on_ground(engine.input.stick("move")) * 4.0f * dt;
+        if (engine.input.pressed(Key::Escape)) engine.quit();
     }
 
     void draw(Engine& engine, float) override {
@@ -29,6 +29,7 @@ public:
     void configure(Config& config) override { config.title = "@NAME@"; }
 
     void init(Engine& engine) override {
+        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick});
         engine.load_font("DejaVuSans.ttf");
         engine.go_to<Level>();
     }

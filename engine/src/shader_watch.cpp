@@ -1,5 +1,9 @@
 #include "shader_watch.h"
 
+#include "log.h"
+
+#include <SDL3/SDL.h>
+
 #include <fstream>
 #include <system_error>
 
@@ -42,7 +46,7 @@ bool ShaderWatch::poll() {
         if (!SDL_WaitProcess(build_, false, &status)) return false;
         SDL_DestroyProcess(build_);
         build_ = nullptr;
-        if (status) SDL_LogError(SDL_LOG_CATEGORY_RENDER, "shaders did not compile; the old ones stay in use");
+        if (status) log_error("shaders did not compile; the old ones stay in use");
         return status == 0;
     }
     const uint64_t now = SDL_GetTicks();
@@ -56,7 +60,7 @@ bool ShaderWatch::poll() {
     for (const std::string& a : command_) args.push_back(a.c_str());
     args.push_back(nullptr);
     build_ = SDL_CreateProcess(args.data(), false);
-    if (!build_) SDL_LogError(SDL_LOG_CATEGORY_RENDER, "cannot compile shaders: %s", SDL_GetError());
+    if (!build_) log_error(std::string("cannot compile shaders: ") + SDL_GetError());
     return false;
 }
 

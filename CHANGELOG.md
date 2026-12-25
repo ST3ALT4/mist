@@ -17,6 +17,18 @@ Games are now made of scenes. To upgrade:
 - `Camera::on_ground(stick)` turns a stick into a direction on the ground.
 - Default handles stand for nothing and can be used everywhere. A `Collider::mesh` without a model
   is no longer an error but is not solid, and drawing an empty `Model` draws nothing.
+- Input has names. Give them in `Game::init`; to keep what 0.1 did:
+
+      engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick});
+      engine.input.action("jump", {Key::Space, Pad::South, OnScreen::Button});
+
+  `input.move` is then `input.stick("move")`, and `input.action` is `input.pressed("jump")`.
+- Keys are `Key::Escape` instead of `SDL_SCANCODE_ESCAPE`. SDL is no longer visible to games;
+  `log()` replaces `SDL_Log()`.
+- `TouchControls::stick` and `action` are gone: the controls show if something uses them. Turn them
+  off with a group and `input.enable()`. `action_label`, `action_offset` and `action_size` are now
+  `button_label`, `button_offset` and `button_size`.
+- Gamepads work.
 - What only the engine should call, such as `Audio::step` and `Collision::step`, is private.
 
 ## 0.1.0

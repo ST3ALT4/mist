@@ -11,8 +11,8 @@
 using namespace mist;
 
 class Overlay : public Scene {
-    int frame_ = 0, clicks_ = 0, jumps_ = 0, taps_ = 0;
-    vec2 move_{0};
+    int frame_ = 0, clicks_ = 0, jumps_ = 0, taps_ = 0, shots_ = 0;
+    vec2 move_{0}, turn_{0};
 
     static void expect(bool ok, const char* what) {
         if (!ok) throw std::runtime_error(std::string("overlay test: ") + what);
@@ -44,14 +44,44 @@ class Overlay : public Scene {
         SDL_PushEvent(&e);
     }
 
+    static void key(SDL_Scancode code, bool down) {
+        SDL_Event e{};
+        e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        e.key.scancode = code;
+        e.key.down = down;
+        SDL_PushEvent(&e);
+    }
+
+    static void pad_axis(SDL_JoystickID id, SDL_GamepadAxis axis, int16_t value) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_GAMEPAD_AXIS_MOTION;
+        e.gaxis.which = id;
+        e.gaxis.axis = axis;
+        e.gaxis.value = value;
+        SDL_PushEvent(&e);
+    }
+
+    static void pad_button(SDL_JoystickID id, SDL_GamepadButton button, bool down) {
+        SDL_Event e{};
+        e.type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
+        e.gbutton.which = id;
+        e.gbutton.button = button;
+        e.gbutton.down = down;
+        SDL_PushEvent(&e);
+    }
+
+    static bool near(vec2 a, vec2 b) { return glm::distance(a, b) < 0.01f; }
+
 public:
     void init(Engine& engine) override {
         expect(engine.ui.measure("text").x > 0, "init can measure text");
     }
 
     void update(Engine& engine) override {
-        jumps_ += engine.input.action;
-        move_ = engine.input.move;
+        jumps_ += engine.input.pressed("jump");
+        move_ = engine.input.stick("move");
+        shots_ += engine.input.pressed("shoot") + engine.input.pressed(Key::Escape);
+        turn_ = engine.input.stick("turn");
         for (const Pointer& p : engine.input.pointers) taps_ += p.pressed;
     }
 
@@ -100,6 +130,35 @@ public:
             break;
         case 26:
             expect(taps_ == 2 && jumps_ == 1 && engine.input.pointers.at(0).down, "the mouse is a pointer");
+            finger(engine, SDL_EVENT_FINGER_DOWN, 1, {900, 60});
+            key(SDL_SCANCODE_ESCAPE, true);
+            key(SDL_SCANCODE_LEFT, true);
+            key(SDL_SCANCODE_W, true);
+            break;
+        case 29:
+            expect(shots_ == 1 && !engine.input.touch && near(move_, vec2(-1, 1) / std::sqrt(2.0f)), "keys");
+            key(SDL_SCANCODE_LEFT, false);
+            key(SDL_SCANCODE_W, false);
+            finger(engine, SDL_EVENT_FINGER_DOWN, 1, {900, 60});
+            pad_axis(7, SDL_GAMEPAD_AXIS_LEFTY, -32768);
+            pad_axis(7, SDL_GAMEPAD_AXIS_RIGHTX, 3000); // hardly touched
+            pad_axis(7, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 30000);
+            pad_button(8, SDL_GAMEPAD_BUTTON_SOUTH, true);
+            break;
+        case 32:
+            expect(near(move_, {0, 1}) && turn_ == vec2(0) && shots_ == 2 && jumps_ == 2, "two gamepads act as one");
+            expect(!engine.input.touch, "a gamepad hides the touch controls");
+            pad_axis(7, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 14000); // not let go yet
+            pad_axis(7, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 20000);
+            {
+                SDL_Event e{};
+                e.type = SDL_EVENT_GAMEPAD_REMOVED;
+                e.gdevice.which = 8;
+                SDL_PushEvent(&e);
+            }
+            break;
+        case 35:
+            expect(shots_ == 2 && !engine.input.down("jump") && engine.input.down("shoot"), "a gamepad is pulled out");
             break;
         }
         clicks_ += ui.button("Button", {button, Anchor::Center}, {200, 80});
@@ -124,6 +183,10 @@ class OverlayGame : public Game {
 public:
     void configure(Config& config) override { config.title = "Overlay"; }
     void init(Engine& engine) override {
+        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick});
+        engine.input.action("jump", {Key::Space, Pad::South, OnScreen::Button});
+        engine.input.stick("turn", {Pad::RightStick});
+        engine.input.action("shoot", {Pad::RightTrigger});
         engine.load_font("DejaVuSans.ttf");
         engine.go_to<Overlay>();
     }

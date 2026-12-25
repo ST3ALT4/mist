@@ -100,7 +100,6 @@ class Playground : public Scene {
 
 public:
     void init(Engine& engine) override {
-        engine.controls.action_label = "Jump";
         stone_ = load_texture("block.png");
         const Texture hero = load_texture("hero.png"), items = load_texture("items.png");
         for (int view = 0; view < 3; ++view) { // a row each: 2 frames of idling, 4 of walking, 1 of jumping
@@ -202,9 +201,9 @@ public:
             if (world.has<Lift>(face.box)) t = place(world.get<Transform>(face.box), face);
         });
 
-        vec2 move = input.move;
-        bool jump = input.action;
-        camera.yaw += float(input.down(SDL_SCANCODE_E) - input.down(SDL_SCANCODE_Q)) * 1.5f * dt;
+        vec2 move = input.stick("move");
+        bool jump = input.pressed("jump");
+        camera.yaw += (float(input.down("turn right")) - float(input.down("turn left"))) * 1.5f * dt;
         if (move != vec2(0) || jump || camera.yaw != 0) touring_ = false;
         if (touring_) tour(move, jump);
 
@@ -229,7 +228,7 @@ public:
             hero.velocity.y = 0;
             world.remove<Previous>(hero_); // it did not fly there
         }
-        if (input.pressed(SDL_SCANCODE_ESCAPE)) engine.quit();
+        if (input.pressed(Key::Escape)) engine.quit();
     }
 
     void draw(Engine& engine, float alpha) override {
@@ -244,6 +243,11 @@ class PlaygroundGame : public Game {
 public:
     void configure(Config& config) override { config.title = "Playground"; }
     void init(Engine& engine) override {
+        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick});
+        engine.input.action("jump", {Key::Space, Pad::South, OnScreen::Button});
+        engine.input.action("turn left", {Key::Q, Pad::LeftShoulder});
+        engine.input.action("turn right", {Key::E, Pad::RightShoulder});
+        engine.controls.button_label = "Jump";
         engine.load_font("DejaVuSans.ttf");
         engine.go_to<Playground>();
     }

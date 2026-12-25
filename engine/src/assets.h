@@ -21,4 +21,7 @@ struct Pixels {
 // `name` is only used in errors.
 Pixels decode_png(const void* data, size_t size, const std::string& name);
 
+// `pixels` are 4 bytes each, sRGB, top row first; their alpha is kept.
+void save_png(const std::string& path, int width, int height, void* pixels, bool bgra);
+
 } // namespace mist

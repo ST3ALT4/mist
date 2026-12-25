@@ -29,7 +29,7 @@ class Diorama : public Scene {
     float yaw_ = 0, previous_yaw_ = 0;
 
     // The same scene drawn in different ways; the shaders are in shaders/.
-    void make_looks(Engine& engine) {
+    void make_looks() {
         const vec3 ink(0.02f, 0.02f, 0.05f), paper(0.86f, 0.80f, 0.68f);
         looks_ = {{
             {"Plain", {.background = {0.10f, 0.13f, 0.20f}}},
@@ -47,7 +47,7 @@ class Diorama : public Scene {
         style = looks_[look_].style;
     }
 
-    void next_look(Engine& engine) {
+    void next_look() {
         look_ = (look_ + 1) % looks_.size();
         style = looks_[look_].style;
     }
@@ -55,9 +55,9 @@ class Diorama : public Scene {
     void set_time(Engine& engine) {
         // The default sun is a clear day.
         sun = day_ ? Sun{}
-                          : Sun{.direction = {1.0f, -0.7f, -0.35f},
-                                .color = {0.55f, 0.30f, 0.16f},
-                                .ambient = {0.13f, 0.15f, 0.26f}};
+                   : Sun{.direction = {1.0f, -0.7f, -0.35f},
+                         .color = {0.55f, 0.30f, 0.16f},
+                         .ambient = {0.13f, 0.15f, 0.26f}};
         world.get<PointLight>(lamp_).color = day_ ? vec3(0) : vec3(1.3f, 0.8f, 0.35f);
         world.get<Sprite>(lamp_).color.a = day_ ? 0.0f : 1.0f;
         world.get<SoundSource>(lamp_).volume = day_ ? 0.0f : 0.5f;
@@ -66,7 +66,7 @@ class Diorama : public Scene {
 
     void draw_menu(Engine& engine) {
         Ui& ui = engine.ui;
-        engine.controls.stick = engine.controls.action = !paused_;
+        engine.input.enable("walking", !paused_); // hides the touch controls behind the menu
         if (!paused_) {
             if (ui.button("Menu", {Anchor::TopRight, {-20, 20}}, {120, 60}, {.text = {.size = 26}}))
                 paused_ = true;
@@ -80,7 +80,7 @@ class Diorama : public Scene {
             day_ = !day_;
             set_time(engine);
         }
-        if (ui.button(std::string("Look: ") + looks_[look_].name, {Anchor::Center, {0, 120}}, size)) next_look(engine);
+        if (ui.button(std::string("Look: ") + looks_[look_].name, {Anchor::Center, {0, 120}}, size)) next_look();
         if (ui.button("Quit", {Anchor::Center, {0, 220}}, size)) engine.quit();
     }
 
@@ -100,7 +100,6 @@ class Diorama : public Scene {
 
 public:
     void init(Engine& engine) override {
-        engine.controls.action_label = "Jump";
         // Seen and solid, but for the parts whose names say otherwise; see make_scene.py.
         const Model scene = load_model("diorama.glb");
         world.create(Transform{}, Mesh{.model = scene}, Collider::mesh(scene));
@@ -124,36 +123,37 @@ public:
                              Sprite{.texture = load_texture("hero.png"), .size = {1, 1.5f}}, Character{},
                              Collider::capsule(0.6f, 1.4f));
         camera.distance = 15.0f;
-        make_looks(engine);
+        make_looks();
     }
 
     void update(Engine& engine) override {
-        if (engine.input.pressed(SDL_SCANCODE_ESCAPE)) paused_ = !paused_;
+        if (engine.input.pressed("menu")) paused_ = !paused_;
         previous_yaw_ = yaw_;
         if (paused_) return freeze(); // the music plays on
         const Input& input = engine.input;
-        yaw_ += (float(input.down(SDL_SCANCODE_E)) - float(input.down(SDL_SCANCODE_Q))) * 1.5f * dt;
-        if (input.pressed(SDL_SCANCODE_N)) {
+        yaw_ += (float(input.down("turn right")) - float(input.down("turn left"))) * 1.5f * dt;
+        if (input.pressed(Key::N)) {
             day_ = !day_;
             set_time(engine);
         }
 
-        if (input.pressed(SDL_SCANCODE_L)) next_look(engine);
+        if (input.pressed(Key::L)) next_look();
 
         // Walk relative to the camera.
+        const vec2 move = input.stick("move");
         camera.yaw = yaw_;
-        const vec3 walk = camera.on_ground(input.move) * 4.0f;
+        const vec3 walk = camera.on_ground(move) * 4.0f;
         Character& hero = world.get<Character>(hero_);
         hero.velocity.x = walk.x;
         hero.velocity.z = walk.z;
-        if (input.action && hero.grounded) hero.velocity.y = 6;
+        if (input.pressed("jump") && hero.grounded) hero.velocity.y = 6;
         if (Transform& t = world.get<Transform>(hero_); t.position.y < -10) { // walked off the edge
             t.position = kStart;
             hero.velocity.y = 0;
             world.remove<Previous>(hero_);
         }
-        if (input.move.x != 0)
-            world.get<Sprite>(hero_).uv = input.move.x < 0 ? vec4(1, 0, 0, 1) : vec4(0, 0, 1, 1);
+        if (move.x != 0)
+            world.get<Sprite>(hero_).uv = move.x < 0 ? vec4(1, 0, 0, 1) : vec4(0, 0, 1, 1);
     }
 
     void draw(Engine& engine, float alpha) override {
@@ -167,6 +167,12 @@ class DioramaGame : public Game {
 public:
     void configure(Config& config) override { config.title = "Diorama"; }
     void init(Engine& engine) override {
+        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick}, {.group = "walking"});
+        engine.input.action("jump", {Key::Space, Pad::South, OnScreen::Button}, {.group = "walking"});
+        engine.input.action("turn left", {Key::Q, Pad::LeftShoulder}, {.group = "walking"});
+        engine.input.action("turn right", {Key::E, Pad::RightShoulder}, {.group = "walking"});
+        engine.input.action("menu", {Key::Escape, Pad::Start});
+        engine.controls.button_label = "Jump";
         engine.load_font("DejaVuSans.ttf");
         engine.go_to<Diorama>();
     }

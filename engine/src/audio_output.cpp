@@ -1,9 +1,11 @@
 #include "audio_output.h"
 
-#include <SDL3/SDL.h>
+#include "log.h"
+
 #include <miniaudio.h>
 
 #include <array>
+#include <chrono>
 #include <stdexcept>
 
 namespace mist {
@@ -13,11 +15,16 @@ namespace {
 void log_message(void* opened, ma_uint32 level, const char* message) {
     // While opening, miniaudio tries one system after another and complains about each.
     if (level <= MA_LOG_LEVEL_WARNING && static_cast<std::atomic<bool>*>(opened)->load())
-        SDL_LogWarn(SDL_LOG_CATEGORY_AUDIO, "%s", message);
+        warn(std::string("audio: ") + message);
 }
 
 void on_notification(const ma_device_notification* n) {
-    if (n->type == ma_device_notification_type_rerouted) SDL_Log("audio: moved to another output");
+    if (n->type == ma_device_notification_type_rerouted) log("audio: moved to another output");
+}
+
+uint64_t milliseconds() {
+    using namespace std::chrono;
+    return uint64_t(duration_cast<std::chrono::milliseconds>(steady_clock::now().time_since_epoch()).count());
 }
 
 } // namespace
@@ -65,7 +72,7 @@ void AudioOutput::open() {
     if (settings_.device == AudioSettings::Device::None) return;
     auto d = std::make_unique<Device>();
     auto check = [](ma_result r) {
-        if (r != MA_SUCCESS) SDL_Log("audio: no usable device, going on without sound (%s)", ma_result_description(r));
+        if (r != MA_SUCCESS) log(std::string("audio: no usable device, going on without sound (") + ma_result_description(r) + ")");
         return r == MA_SUCCESS;
     };
 
@@ -108,10 +115,11 @@ void AudioOutput::open() {
     d->opened = true;
 
     const auto& p = d->device.playback;
-    SDL_Log("audio: %s, %s, %u Hz, up to %.0f ms buffered", ma_get_backend_name(d->context.backend), p.name,
-            p.internalSampleRate, 1000.0 * p.internalPeriodSizeInFrames * p.internalPeriods / p.internalSampleRate);
+    log(std::string("audio: ") + ma_get_backend_name(d->context.backend) + ", " + p.name + ", " +
+        std::to_string(p.internalSampleRate) + " Hz, up to " +
+        std::to_string(1000 * p.internalPeriodSizeInFrames * p.internalPeriods / p.internalSampleRate) + " ms buffered");
     seen_calls_ = calls_.load(std::memory_order_relaxed);
-    seen_at_ = SDL_GetTicks();
+    seen_at_ = milliseconds();
     device_ = std::move(d);
 }
 
@@ -120,13 +128,13 @@ void AudioOutput::close() { device_.reset(); }
 void AudioOutput::step() {
     if (device_) {
         const uint32_t calls = calls_.load(std::memory_order_relaxed);
-        const uint64_t now = SDL_GetTicks();
+        const uint64_t now = milliseconds();
         if (calls != seen_calls_) {
             seen_calls_ = calls;
             seen_at_ = now;
             reopened_ = false;
         } else if (now - seen_at_ > settings_.stall_ms) {
-            SDL_Log("audio: the device has stopped answering");
+            log("audio: the device has stopped answering");
             close();
             if (!reopened_) open(); // once: opening may take long, and must not hold up the game again and again
             reopened_ = true;
@@ -144,7 +152,7 @@ void AudioOutput::step() {
 }
 
 void AudioOutput::suspend() {
-    if (device_) SDL_Log("audio: device released");
+    if (device_) log("audio: device released");
     close();
 }
 

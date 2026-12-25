@@ -3,6 +3,7 @@
 #pragma once
 
 #include "audio_output.h"
+#include "input_state.h"
 #include "library.h"
 #include "ui.h"
 
@@ -26,7 +27,11 @@ struct Engine::Impl {
 };
 
 struct Internal {
+    using InputState = Input::Impl;
+
     static Engine::Impl& of(Engine& engine) { return *engine.impl_; }
+    static Input::Impl& of(Input& input) { return *input.impl_; }
+    static const Input::Impl& of(const Input& input) { return *input.impl_; }
     static Ui::Impl& of(Ui& ui) { return *ui.impl_; }
     static Scene::Impl& of(Scene& scene) { return *scene.impl_; }
     static std::unique_ptr<Engine> make_engine(Renderer& renderer) {

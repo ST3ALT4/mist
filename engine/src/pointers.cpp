@@ -1,5 +1,7 @@
 #include "pointers.h"
 
+#include "internal.h"
+
 #include <algorithm>
 
 namespace mist {
@@ -22,8 +24,8 @@ Rect place_rect(const Screen& screen, const Place& place, vec2 size) {
     return {min, min + size};
 }
 
-Rect action_rect(const Screen& screen, const TouchControls& controls) {
-    return place_rect(screen, {Anchor::BottomRight, controls.action_offset}, vec2(controls.action_size));
+Rect on_screen_button_rect(const Screen& screen, const TouchControls& controls) {
+    return place_rect(screen, {Anchor::BottomRight, controls.button_offset}, vec2(controls.button_size));
 }
 
 static Pointer& entry(Input& input, uint64_t id) {
@@ -66,12 +68,13 @@ void Pointers::down(uint64_t id, vec2 position, const Screen& screen, const Touc
         press.owner = area->button ? Owner::Button : Owner::Nobody;
         press.button = area->button;
     } else if (id) {
-        const Rect action = action_rect(screen, controls);
+        auto& state = Internal::of(input);
+        const vec2 button = on_screen_button_rect(screen, controls).center();
         // Thumbs are not precise: a little beside the button counts too.
-        if (controls.action && glm::distance(position, action.center()) < controls.action_size * 0.65f) {
-            press.owner = Owner::Action;
-            input.action = true;
-        } else if (controls.stick && !stick_held() && position.x < screen.size.x * 0.5f &&
+        if (state.uses(OnScreen::Button) && glm::distance(position, button) < controls.button_size * 0.65f) {
+            press.owner = Owner::OnScreenButton;
+            state.on_screen.set(true);
+        } else if (state.uses(OnScreen::Stick) && !stick_held() && position.x < screen.size.x * 0.5f &&
                    position.y > screen.size.y * 0.3f) {
             press.owner = Owner::Stick;
             stick_start_ = position;
@@ -107,7 +110,9 @@ void Pointers::up(uint64_t id, Input& input) {
         p.down = false;
         p.released = true;
     }
+    const bool on_screen = press->owner == Owner::OnScreenButton;
     presses_.erase(presses_.begin() + (press - presses_.data()));
+    if (on_screen && !on_screen_button_held()) Internal::of(input).on_screen.set(false);
 }
 
 void Pointers::cancel(uint64_t id, Input& input) {
@@ -118,6 +123,7 @@ void Pointers::cancel(uint64_t id, Input& input) {
         else entry(input, id).down = false;
     }
     presses_.erase(presses_.begin() + (press - presses_.data()));
+    if (!on_screen_button_held()) Internal::of(input).on_screen.down = false;
 }
 
 void Pointers::cancel_all(Input& input) {
@@ -134,18 +140,22 @@ void Pointers::use_keyboard(Input& input) { hide_controls(input); }
 void Pointers::hide_controls(Input& input) {
     input.touch = false;
     for (Press& p : presses_)
-        if (p.owner == Owner::Stick || p.owner == Owner::Action) p.owner = Owner::Nobody;
+        if (p.owner == Owner::Stick || p.owner == Owner::OnScreenButton) p.owner = Owner::Nobody;
+    Internal::of(input).on_screen.down = false;
 }
 
-void Pointers::apply(const TouchControls& controls) {
+void Pointers::apply(Input& input) {
+    auto& state = Internal::of(input);
+    const bool stick = state.uses(OnScreen::Stick), button = state.uses(OnScreen::Button);
     for (Press& p : presses_)
-        if ((p.owner == Owner::Stick && !controls.stick) || (p.owner == Owner::Action && !controls.action))
+        if ((p.owner == Owner::Stick && !stick) || (p.owner == Owner::OnScreenButton && !button))
             p.owner = Owner::Nobody;
+    if (!on_screen_button_held()) state.on_screen.down = false;
 }
 
 vec2 Pointers::stick(const TouchControls& controls) const {
     const Press* press = find_owner(Owner::Stick);
-    if (!press || !controls.stick || controls.stick_size <= 0) return vec2(0);
+    if (!press || controls.stick_size <= 0) return vec2(0);
     constexpr float kDeadZone = 0.1f;
     const vec2 d = (press->position - stick_start_) / (controls.stick_size * 0.5f);
     const float length = glm::length(d);

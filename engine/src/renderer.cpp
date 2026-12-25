@@ -1,5 +1,8 @@
 #include "renderer.h"
 
+#include "assets.h"
+#include "log.h"
+
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -314,14 +317,9 @@ bool Renderer::render(const View& view) {
 
 void Renderer::save_capture(const Buffer& readback) {
     check(vmaInvalidateAllocation(gpu_.allocator, readback.allocation, 0, readback.size), "invalidate");
-    const SDL_PixelFormat format =
-        gpu_.surface_format.format == VK_FORMAT_B8G8R8A8_SRGB ? SDL_PIXELFORMAT_BGRA32 : SDL_PIXELFORMAT_RGBA32;
-    const int width = int(swapchain_.extent.width), height = int(swapchain_.extent.height);
-    SDL_Surface* surface = SDL_CreateSurfaceFrom(width, height, format, readback.mapped, width * 4);
-    const bool saved = surface && SDL_SavePNG(surface, capture_path_.c_str());
-    SDL_DestroySurface(surface);
-    if (!saved) throw std::runtime_error("cannot save '" + capture_path_ + "': " + SDL_GetError());
-    SDL_Log("saved %s", capture_path_.c_str());
+    const bool bgra = gpu_.surface_format.format == VK_FORMAT_B8G8R8A8_SRGB;
+    save_png(capture_path_, int(swapchain_.extent.width), int(swapchain_.extent.height), readback.mapped, bgra);
+    log("saved " + capture_path_);
     capture_path_.clear();
 }
 

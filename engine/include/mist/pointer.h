@@ -19,14 +19,13 @@ struct Pointer {
     bool mouse() const { return id == 0; }
 };
 
-// Shown while the game is played by touch, hidden once a key or the mouse is used.
-// Set on Engine; changes take effect at once, also while a finger is on a control.
+// How the controls on touch screens look: a stick that appears under a thumb in the lower
+// left, and a button at the lower right. Each is there if the game has named a stick with
+// OnScreen::Stick or an action with OnScreen::Button, while the game is played by touch.
 struct TouchControls {
-    bool stick = true;  // appears under a thumb in the lower left, and drives Input::move
-    bool action = true; // the button at the lower right, for Input::action
-    std::string action_label{};       // needs a font
-    vec2 action_offset{-50, -50};     // from the lower right corner, in UI units
-    float action_size = 140;
+    std::string button_label{};       // needs a font
+    vec2 button_offset{-50, -50};     // from the lower right corner, in UI units
+    float button_size = 140;
     float stick_size = 170;           // the thumb gives full speed at half of this from where it landed
     vec4 color{1, 1, 1, 0.5f};        // of the lines; what is behind them is darkened
 };

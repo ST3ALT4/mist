@@ -50,4 +50,12 @@ Pixels decode_png(const void* data, size_t size, const std::string& name) {
     return out;
 }
 
+void save_png(const std::string& path, int width, int height, void* pixels, bool bgra) {
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(width, height, bgra ? SDL_PIXELFORMAT_BGRA32 : SDL_PIXELFORMAT_RGBA32,
+                                                 pixels, width * 4);
+    const bool saved = surface && SDL_SavePNG(surface, path.c_str());
+    SDL_DestroySurface(surface);
+    if (!saved) throw std::runtime_error("cannot save '" + path + "': " + SDL_GetError());
+}
+
 } // namespace mist

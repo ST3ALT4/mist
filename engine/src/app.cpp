@@ -117,18 +117,20 @@ void count_frame(App& app) {
     app.stats_frames = 0;
 }
 
+// Such runs are tests: they should not make noise, or depend on what is plugged in.
+bool without_window() { return std::string_view(SDL_GetCurrentVideoDriver()) == "offscreen"; }
+
 void start_audio(App& app) {
     AudioSettings settings;
     settings.record = app.options.record;
-    // Runs without a window are tests, and those should not make noise.
-    if (std::string_view(SDL_GetCurrentVideoDriver()) != "offscreen") settings.device = AudioSettings::Device::Default;
+    if (!without_window()) settings.device = AudioSettings::Device::Default;
     Internal::start(app.engine->audio, settings);
 }
 
 void draw(App& app, float alpha) {
     Scene& scene = *Internal::of(*app.engine).scene;
     scene.draw(*app.engine, alpha);
-    Internal::of(app.engine->ui).end_frame(app.engine->controls, app.engine->input.touch);
+    Internal::of(app.engine->ui).end_frame(app.engine->controls, app.engine->input);
     World& world = scene.world;
     world.each<Transform, Sprite>(
         [&](Entity e, Transform&, Sprite& s) { app.renderer->submit(interpolated(world, e, alpha), s); });
@@ -175,6 +177,8 @@ SDL_AppResult init(void** state, int argc, char** argv) {
         app->renderer = std::make_unique<Renderer>(app->window, app->options.gpu);
         app->engine = Internal::make_engine(*app->renderer);
         start_audio(*app);
+        if (!without_window() && !SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+            log(std::string("going on without gamepads: ") + SDL_GetError());
 #ifdef __ANDROID__
         app->engine->input.touch = true; // until a key or mouse is used
 #else

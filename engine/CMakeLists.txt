@@ -39,6 +39,7 @@ add_library(mist STATIC
   src/glyph_atlas.cpp
   src/gpu.cpp
   src/input.cpp
+  src/input_state.cpp
   src/library.cpp
   src/light_math.cpp
   src/lighting.cpp
@@ -63,6 +64,7 @@ add_library(mist STATIC
   src/triangles.cpp
   src/ui.cpp
   src/vk_impl.cpp
+  src/window.cpp
   ${shader_headers})
 target_compile_features(mist PUBLIC cxx_std_20)
 target_include_directories(mist PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/shaders")
@@ -72,9 +74,15 @@ target_include_directories(mist SYSTEM PRIVATE "${VKH_DIR}/include" "${VOLK_DIR}
 target_compile_definitions(mist
   PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE
   PRIVATE VK_NO_PROTOTYPES MA_NO_RESOURCE_MANAGER MA_NO_GENERATION $<$<CONFIG:Debug>:MIST_VALIDATION>)
-target_link_libraries(mist PUBLIC SDL3::SDL3 PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+# Games do not get to see SDL.
+target_link_libraries(mist PRIVATE SDL3::SDL3 Threads::Threads ${CMAKE_DL_LIBS})
 if(NOT MSVC)
   target_compile_options(mist PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
   # Its FLAC decoder relies on integers wrapping round when a file is damaged.
   set_source_files_properties(src/miniaudio_impl.cpp PROPERTIES COMPILE_OPTIONS -fwrapv)
 endif()
+
+# The platform's entry point (main, or SDL_main on Android). Compiled into each game rather
+# than the library, so that it is always linked in.
+add_library(mist_entry OBJECT src/entry.cpp)
+target_link_libraries(mist_entry PRIVATE mist SDL3::SDL3)

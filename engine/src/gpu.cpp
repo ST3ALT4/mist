@@ -1,10 +1,13 @@
 #include "gpu.h"
 
-#include <SDL3/SDL_vulkan.h>
+#include "log.h"
+#include "window.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 namespace mist {
@@ -16,9 +19,8 @@ void check(VkResult result, const char* what) {
 static VKAPI_ATTR VkBool32 VKAPI_CALL on_message(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
                                           VkDebugUtilsMessageTypeFlagsEXT,
                                           const VkDebugUtilsMessengerCallbackDataEXT* data, void*) {
-    const bool error = severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-    SDL_LogMessage(SDL_LOG_CATEGORY_RENDER, error ? SDL_LOG_PRIORITY_ERROR : SDL_LOG_PRIORITY_WARN, "%s",
-                   data->pMessage);
+    if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) log_error(data->pMessage);
+    else warn(data->pMessage);
     return VK_FALSE;
 }
 
@@ -59,18 +61,15 @@ Gpu::~Gpu() {
 }
 
 void Gpu::create_instance() {
-    volkInitializeCustom(reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr()));
+    volkInitializeCustom(vulkan_loader());
 
-    uint32_t count = 0;
-    const char* const* wanted = SDL_Vulkan_GetInstanceExtensions(&count);
-    std::vector<const char*> extensions(wanted, wanted + count);
+    std::vector<const char*> extensions = window_extensions();
     std::vector<const char*> layers;
 
     VkDebugUtilsMessengerCreateInfoEXT debug{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
     debug.messageSeverity =
         VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-    debug.messageType =
-        VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+    debug.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT;
     debug.pfnUserCallback = on_message;
 
 #ifdef MIST_VALIDATION
@@ -84,7 +83,7 @@ void Gpu::create_instance() {
         layers.push_back(kLayer);
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     } else {
-        SDL_Log("Vulkan validation layers are not installed; API misuse will go unreported");
+        log("Vulkan validation layers are not installed; API misuse will go unreported");
     }
 #endif
 
@@ -104,10 +103,7 @@ void Gpu::create_instance() {
         check(vkCreateDebugUtilsMessengerEXT(instance, &debug, nullptr, &messenger_), "debug messenger");
 }
 
-void Gpu::create_surface() {
-    if (!SDL_Vulkan_CreateSurface(window, instance, nullptr, &surface))
-        throw std::runtime_error(std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError());
-}
+void Gpu::create_surface() { surface = mist::create_surface(window, instance); }
 
 void Gpu::destroy_surface() {
     if (surface) vkDestroySurfaceKHR(instance, surface, nullptr);
@@ -127,7 +123,9 @@ void Gpu::pick_device(const std::string& wanted) {
         vkGetPhysicalDeviceProperties(gpu, &props);
         auto reject = [&](const char* why) { rejected += std::string("\n  ") + props.deviceName + ": " + why; };
 
-        if (!wanted.empty() && !SDL_strcasestr(props.deviceName, wanted.c_str())) {
+        const std::string_view name = props.deviceName;
+        const auto same = [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); };
+        if (std::search(name.begin(), name.end(), wanted.begin(), wanted.end(), same) == name.end()) {
             reject("does not match --gpu");
             continue;
         }
@@ -162,7 +160,7 @@ void Gpu::pick_device(const std::string& wanted) {
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(physical, &props);
-    SDL_Log("GPU: %s", props.deviceName);
+    log(std::string("GPU: ") + props.deviceName);
 
     n = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, nullptr);

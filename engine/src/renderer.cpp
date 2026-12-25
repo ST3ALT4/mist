@@ -5,7 +5,8 @@
 namespace eng {
 
 Renderer::Renderer(SDL_Window* window, vec3 clear_color, const std::string& gpu)
-    : gpu_(window, gpu), swapchain_(gpu_), textures_(gpu_), sprites_(gpu_, textures_), clear_color_(clear_color) {
+    : gpu_(window, gpu), swapchain_(gpu_), textures_(gpu_), lighting_(gpu_),
+      meshes_(gpu_, textures_, lighting_), sprites_(gpu_, textures_, lighting_), clear_color_(clear_color) {
     create_frames();
 }
 
@@ -47,11 +48,18 @@ void Renderer::resume() {
     stale_ = true;
 }
 
-void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const mat4& view_proj, const Buffer* readback) {
+void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const Buffer* readback) {
     VkImage image = swapchain_.images[image_index];
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(cmd, &begin), "vkBeginCommandBuffer");
+
+    lighting_.begin_shadows(cmd);
+    if (lighting_.has_shadows()) {
+        meshes_.draw_shadows(cmd, frame_index_);
+        sprites_.draw_shadows(cmd, frame_index_);
+    }
+    lighting_.end_shadows(cmd);
 
     constexpr auto kColorStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     constexpr auto kDepthStage =
@@ -87,8 +95,9 @@ void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const mat4& vie
     const VkRect2D scissor{{0, 0}, swapchain_.extent};
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
-    sprites_.draw_opaque(cmd, frame_index_, view_proj);
-    sprites_.draw_blended(cmd, frame_index_, view_proj);
+    meshes_.draw(cmd, frame_index_);
+    sprites_.draw_opaque(cmd, frame_index_);
+    sprites_.draw_blended(cmd, frame_index_);
     vkCmdEndRendering(cmd);
 
     VkImageLayout layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -119,11 +128,15 @@ void Renderer::record(VkCommandBuffer cmd, uint32_t image_index, const mat4& vie
     check(vkEndCommandBuffer(cmd), "vkEndCommandBuffer");
 }
 
-bool Renderer::render(const Camera& camera) {
-    struct ClearSprites {
-        SpritePass& sprites;
-        ~ClearSprites() { sprites.clear(); }
-    } clear_sprites{sprites_};
+bool Renderer::render(const Camera& camera, const Sun& sun) {
+    struct ClearSubmitted {
+        Renderer& r;
+        ~ClearSubmitted() {
+            r.sprites_.clear();
+            r.meshes_.clear();
+            r.lighting_.clear();
+        }
+    } clear_submitted{*this};
 
     if (!gpu_.surface) return false;
     if (stale_ || !swapchain_.handle) {
@@ -157,10 +170,11 @@ bool Renderer::render(const Camera& camera) {
                                       VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
     }
 
-    sprites_.prepare(camera, frame_index_);
+    const float aspect = float(swapchain_.extent.width) / float(swapchain_.extent.height);
+    lighting_.prepare(camera, aspect, sun, frame_index_);
+    sprites_.prepare(camera, sun, frame_index_);
     check(vkResetCommandPool(gpu_.device, frame.pool, 0), "vkResetCommandPool");
-    record(frame.cmd, image_index, camera.view_proj(float(swapchain_.extent.width) / float(swapchain_.extent.height)),
-           readback.handle ? &readback : nullptr);
+    record(frame.cmd, image_index, readback.handle ? &readback : nullptr);
 
     VkSemaphoreSubmitInfo wait{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
     wait.semaphore = frame.acquired;

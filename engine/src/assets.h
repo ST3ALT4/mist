@@ -1,0 +1,21 @@
+// Reads files from the game's assets, wherever the platform keeps them.
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace eng {
+
+// `path` is relative to the assets directory. Throws if it cannot be read.
+std::vector<uint8_t> read_asset(const std::string& path);
+
+struct Pixels {
+    int width = 0, height = 0;
+    std::vector<uint8_t> rgba; // sRGB, 4 bytes each, top row first, no padding
+};
+
+// `name` is only used in errors.
+Pixels decode_png(const void* data, size_t size, const std::string& name);
+
+} // namespace eng

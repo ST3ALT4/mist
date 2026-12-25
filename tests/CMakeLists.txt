@@ -8,16 +8,19 @@ endif()
 enable_testing()
 include(../cmake/eng.cmake)
 
-add_executable(unit main.cpp ecs.cpp)
+add_executable(unit main.cpp ecs.cpp gltf.cpp lighting.cpp)
+target_include_directories(unit PRIVATE ../engine/src) # for the parts games do not see
 target_link_libraries(unit PRIVATE eng)
 target_compile_options(unit PRIVATE -Wall -Wextra)
 add_test(NAME unit COMMAND unit)
 
-# Runs the sample without a window, losing its surface on the way. Any message
+# Runs the samples without a window, losing their surface on the way. Any message
 # from the Vulkan validation layers is a failure.
-add_subdirectory(../samples/meadow meadow)
-add_test(NAME meadow COMMAND meadow --frames 60 --suspend-every 20 --screenshot meadow.png)
-set_tests_properties(meadow PROPERTIES
-  ENVIRONMENT SDL_VIDEODRIVER=offscreen
-  FAIL_REGULAR_EXPRESSION "VUID;not installed"
-  TIMEOUT 60)
+foreach(sample meadow)
+  add_subdirectory(../samples/${sample} ${sample})
+  add_test(NAME ${sample} COMMAND ${sample} --frames 60 --suspend-every 20 --screenshot ${sample}.png)
+  set_tests_properties(${sample} PROPERTIES
+    ENVIRONMENT SDL_VIDEODRIVER=offscreen
+    FAIL_REGULAR_EXPRESSION "VUID;not installed"
+    TIMEOUT 60)
+endforeach()

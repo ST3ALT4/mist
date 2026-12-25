@@ -40,13 +40,39 @@ Set `SDL_VIDEODRIVER=offscreen` to run without a window (works on Mesa drivers).
 ## Entities
 
 A game creates entities in `engine.world` from components, which are plain structs.
-The engine draws everything that has a `Transform` and a `Sprite`, smoothly between
-updates. Loops may create, destroy and change entities freely:
+The engine draws everything that has a `Transform` and a `Sprite` or `Mesh`, smoothly
+between updates. Loops may create, destroy and change entities freely:
 
     Entity hero = world.create(Transform{}, Sprite{.texture = hero_png}, Health{3});
     world.each<Health, const Transform>([&](Entity e, Health& h, const Transform& t) {
         if (h.points == 0) world.destroy(e);
     });
+
+## Models
+
+    Model house = engine.load_model("house.glb");
+    world.create(Transform{.position = {4, 0, -2}}, Mesh{.model = house});
+
+`.glb` and `.gltf` files work, with embedded or separate PNG textures. The engine uses
+positions, normals, one set of texture coordinates, the base colour and its texture, and
+opaque or masked materials. Textures always repeat; those whose sampler does not ask for
+linear filtering get hard pixels. Files with skinning, animations, morph targets,
+compression or see-through materials are refused with a message saying why.
+
+## Light
+
+`engine.sun` has a direction, a colour and an ambient colour, and casts shadows. Its
+defaults show textures in full sunlight in their own colours. A `PointLight` shines from
+its entity's `Transform`, without shadows; the 8 that matter most around the camera's
+target are used. Colours are linear and may exceed 1.
+
+    engine.sun.color = {0.5f, 0.3f, 0.2f};
+    world.create(Transform{.position = {0, 2, 0}}, PointLight{.color = {1, 0.7f, 0.3f}, .radius = 6});
+
+Sprites that turn to the camera are lit like the ground they stand on, whichever way they
+face, and their shadow is that of a card turned to the sun. `Ground` and `Fixed` sprites
+are lit as the flat surfaces they are. `Sprite{.lit = false}` keeps a sprite's own colours
+and casts no shadow. Neither do `blend` and `Ground` sprites.
 
 ## Tests
 
@@ -60,16 +86,19 @@ updates. Loops may create, destroy and change entities freely:
 | `engine/include/eng/eng.h` | the public API: start reading here |
 | `engine/include/eng/ecs.h` | entities and components (`World`) |
 | `engine/include/eng/components.h` | components the engine understands |
+| `engine/include/eng/model.h`, `light.h` | models, the sun and point lights |
 | `engine/src/app.cpp` | loop, input, lifecycle |
 | `engine/src/renderer.cpp` | puts a frame together from the passes |
-| `engine/src/sprite_pass.cpp` | draws sprites |
+| `engine/src/sprite_pass.cpp`, `mesh_pass.cpp` | draw sprites and models |
+| `engine/src/lighting.cpp`, `light_math.cpp` | light data and the shadow map; fitting it and picking lights |
+| `engine/src/gltf.cpp`, `assets.cpp` | reading glTF, files and PNGs |
 | `engine/src/gpu.cpp`, `swapchain.cpp`, `textures.cpp` | Vulkan device, window images, textures |
-| `engine/shaders/` | Slang shaders, compiled into the library |
+| `engine/shaders/` | Slang shaders, compiled into the library; `lighting.slang` is shared |
 | `cmake/eng.cmake` | `eng_add_game()`, used by games |
 | `tools/cli/` | the `eng` command |
 | `templates/game/` | what `eng new` copies |
-| `samples/meadow/` | example game |
-| `tests/` | unit tests, and a run of the sample checked by the Vulkan validation layers |
+| `samples/meadow/` | example game made of sprites |
+| `tests/` | unit tests, and a run of each sample checked by the Vulkan validation layers |
 
 ## Status
 

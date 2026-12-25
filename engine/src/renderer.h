@@ -1,6 +1,8 @@
 // Owns the GPU objects and puts a frame together from the render passes.
 #pragma once
 
+#include "lighting.h"
+#include "mesh_pass.h"
 #include "sprite_pass.h"
 #include "swapchain.h"
 #include "textures.h"
@@ -20,10 +22,13 @@ public:
     Texture create_texture(int width, int height, const uint8_t* rgba, Filter filter) {
         return textures_.create(width, height, rgba, filter);
     }
+    Model create_model(const ModelData& data) { return meshes_.create(data); }
     void submit(const Transform& transform, const Sprite& sprite) { sprites_.submit(transform, sprite); }
+    void submit(const Transform& transform, const Mesh& mesh) { meshes_.submit(transform, mesh); }
+    void submit(const Transform& transform, const PointLight& light) { lighting_.submit(transform.position, light); }
     // Draws and clears what was submitted. Returns false if no frame was shown
     // (minimised, suspended, or the swapchain was being rebuilt).
-    bool render(const Camera& camera);
+    bool render(const Camera& camera, const Sun& sun);
 
     // Mobile systems destroy the window surface while the app is in the background.
     void suspend();
@@ -42,13 +47,15 @@ private:
     };
 
     void create_frames();
-    void record(VkCommandBuffer cmd, uint32_t image_index, const mat4& view_proj, const Buffer* readback);
+    void record(VkCommandBuffer cmd, uint32_t image_index, const Buffer* readback);
     void save_capture(const Buffer& readback);
 
     // Destroyed bottom to top, so the device goes last.
     Gpu gpu_;
     Swapchain swapchain_;
     Textures textures_;
+    Lighting lighting_;
+    MeshPass meshes_;
     SpritePass sprites_;
 
     vec3 clear_color_;

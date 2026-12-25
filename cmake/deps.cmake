@@ -19,6 +19,7 @@ eng_dep(VKH_DIR  vulkan-headers vulkan-sdk-1.4.370.0 https://github.com/KhronosG
 eng_dep(VOLK_DIR volk           vulkan-sdk-1.4.370.0 https://github.com/zeux/volk)
 eng_dep(VMA_DIR  vma            v3.5.0               https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator)
 eng_dep(GLM_DIR  glm            1.0.3                https://github.com/g-truc/glm)
+eng_dep(CGLTF_DIR cgltf         v1.15                https://github.com/jkuhlmann/cgltf)
 
 # Use the system SDL when it is new enough (3.4 has the PNG loader), else build it.
 if(NOT ANDROID)

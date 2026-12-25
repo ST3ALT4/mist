@@ -12,35 +12,26 @@ namespace {
 constexpr float kHalfSize = 12.0f;
 }
 
+struct Coin {
+    vec3 home;
+};
+
+// A soft spot drawn on the ground below the entity.
+struct BlobShadow {
+    float width;
+};
+
 class Meadow : public Game {
-    struct Prop {
-        vec3 position;
-        float scale;
-    };
-
-    Texture hero_, tree_, coin_, grass_, shadow_;
-    std::vector<Prop> trees_;
-    std::vector<vec3> coins_;
+    Texture shadow_;
+    Entity hero_;
     std::mt19937 rng_{7};
-
-    vec3 position_{0}, previous_{0};
     float velocity_y_ = 0;
-    bool facing_left_ = false;
     float time_ = 0;
 
     vec3 random_spot() {
         std::uniform_real_distribution<float> d(-kHalfSize + 1, kHalfSize - 1);
         const float x = d(rng_);
         return {x, 0, d(rng_)};
-    }
-
-    void draw_shadow(Engine& engine, vec3 at, float width) const {
-        engine.draw({.position = {at.x, 0.02f, at.z},
-                     .size = {width, width * 0.6f},
-                     .texture = shadow_,
-                     .pivot = {0.5f, 0.5f},
-                     .facing = Facing::Ground,
-                     .blend = true});
     }
 
     // A soft round blob, generated rather than loaded.
@@ -60,62 +51,75 @@ public:
     void configure(Config& config) override { config.title = "Meadow"; }
 
     void init(Engine& engine) override {
-        hero_ = engine.load_texture("hero.png");
-        tree_ = engine.load_texture("tree.png");
-        coin_ = engine.load_texture("coin.png");
-        grass_ = engine.load_texture("grass.png");
+        World& world = engine.world;
+        const Texture tree = engine.load_texture("tree.png");
+        const Texture coin = engine.load_texture("coin.png");
         shadow_ = make_shadow(engine);
         engine.camera.distance = 15.0f;
 
+        const float size = kHalfSize * 2 + 2;
+        world.create(Transform{}, Sprite{.texture = engine.load_texture("grass.png"),
+                                         .size = {size, size},
+                                         .uv = {0, 0, size / 2, size / 2},
+                                         .pivot = {0.5f, 0.5f},
+                                         .facing = Facing::Ground});
+
         std::uniform_real_distribution<float> scale(0.8f, 1.3f);
-        while (trees_.size() < 22) {
+        for (int planted = 0; planted < 22;) {
             const vec3 p = random_spot();
-            if (glm::length(p) > 4.0f) trees_.push_back({p, scale(rng_)});
+            if (glm::length(p) <= 4.0f) continue;
+            const float s = scale(rng_);
+            world.create(Transform{.position = p, .scale = vec3(s)}, Sprite{.texture = tree, .size = {2, 3}},
+                         BlobShadow{1.8f * s});
+            ++planted;
         }
-        for (int i = 0; i < 12; ++i) coins_.push_back(random_spot());
+        for (int i = 0; i < 12; ++i) {
+            const vec3 p = random_spot();
+            world.create(Transform{.position = p}, Sprite{.texture = coin, .size = {0.6f, 0.6f}}, Coin{p},
+                         BlobShadow{0.6f});
+        }
+        hero_ = world.create(Transform{}, Sprite{.texture = engine.load_texture("hero.png"), .size = {1, 1.5f}},
+                             BlobShadow{1.0f});
     }
 
     void update(Engine& engine) override {
+        World& world = engine.world;
         time_ += dt;
-        previous_ = position_;
 
+        vec3& position = world.get<Transform>(hero_).position;
         const vec2 move = engine.input.move;
-        position_ += vec3(move.x, 0, -move.y) * 5.0f * dt;
-        position_.x = std::clamp(position_.x, -kHalfSize, kHalfSize);
-        position_.z = std::clamp(position_.z, -kHalfSize, kHalfSize);
-        if (move.x != 0) facing_left_ = move.x < 0;
+        position += vec3(move.x, 0, -move.y) * 5.0f * dt;
+        position.x = std::clamp(position.x, -kHalfSize, kHalfSize);
+        position.z = std::clamp(position.z, -kHalfSize, kHalfSize);
+        if (move.x != 0) world.get<Sprite>(hero_).uv = move.x < 0 ? vec4(1, 0, 0, 1) : vec4(0, 0, 1, 1);
 
-        if (position_.y == 0 && engine.input.action) velocity_y_ = 6.0f;
+        if (position.y == 0 && engine.input.action) velocity_y_ = 6.0f;
         velocity_y_ -= 18.0f * dt;
-        position_.y += velocity_y_ * dt;
-        if (position_.y <= 0) position_.y = velocity_y_ = 0;
+        position.y += velocity_y_ * dt;
+        if (position.y <= 0) position.y = velocity_y_ = 0;
 
-        std::erase_if(coins_, [&](vec3 c) { return glm::distance(c, position_) < 0.8f; });
+        world.each<const Coin, Transform>([&](Entity e, const Coin& coin, Transform& t) {
+            const float phase = time_ * 3 + coin.home.x;
+            t.position.y = 0.35f + 0.1f * std::sin(phase);
+            t.scale.x = std::max(std::abs(std::cos(phase)), 0.15f); // spinning
+            if (glm::distance(coin.home, position) < 0.8f) world.destroy(e);
+        });
         if (engine.input.pressed(SDL_SCANCODE_ESCAPE)) engine.quit();
     }
 
     void draw(Engine& engine, float alpha) override {
-        const vec3 hero = glm::mix(previous_, position_, alpha);
+        World& world = engine.world;
+        const vec3 hero = interpolated(world, hero_, alpha).position;
         engine.camera.target = {hero.x, 0.8f, hero.z};
 
-        const float size = kHalfSize * 2 + 2;
-        engine.draw({.size = {size, size}, .texture = grass_, .uv = {0, 0, size / 2, size / 2},
-                     .pivot = {0.5f, 0.5f}, .facing = Facing::Ground});
-
-        for (const Prop& t : trees_) {
-            draw_shadow(engine, t.position, 1.8f * t.scale);
-            engine.draw({.position = t.position, .size = vec2(2, 3) * t.scale, .texture = tree_});
-        }
-        for (const vec3& c : coins_) {
-            const float t = time_ * 3 + c.x;
-            draw_shadow(engine, c, 0.6f);
-            engine.draw({.position = c + vec3(0, 0.35f + 0.1f * std::sin(t), 0),
-                         .size = {0.6f * std::max(std::abs(std::cos(t)), 0.15f), 0.6f},
-                         .texture = coin_});
-        }
-        draw_shadow(engine, hero, 1.0f);
-        engine.draw({.position = hero, .size = {1, 1.5f}, .texture = hero_,
-                     .uv = facing_left_ ? vec4(1, 0, 0, 1) : vec4(0, 0, 1, 1)});
+        world.each<const BlobShadow>([&](Entity e, const BlobShadow& shadow) {
+            const vec3 at = interpolated(world, e, alpha).position;
+            engine.draw({.position = {at.x, 0.02f, at.z}}, {.texture = shadow_,
+                                                           .size = {shadow.width, shadow.width * 0.6f},
+                                                           .pivot = {0.5f, 0.5f},
+                                                           .facing = Facing::Ground,
+                                                           .blend = true});
+        });
     }
 };
 

@@ -14,7 +14,16 @@ add_custom_command(
   COMMENT "slangc sprite.slang"
   VERBATIM)
 
-add_library(eng STATIC src/app.cpp src/renderer.cpp src/vk_impl.cpp "${sprite_h}")
+add_library(eng STATIC
+  src/app.cpp
+  src/components.cpp
+  src/gpu.cpp
+  src/renderer.cpp
+  src/sprite_pass.cpp
+  src/swapchain.cpp
+  src/textures.cpp
+  src/vk_impl.cpp
+  "${sprite_h}")
 target_compile_features(eng PUBLIC cxx_std_20)
 target_include_directories(eng PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 target_include_directories(eng SYSTEM PUBLIC "${GLM_DIR}")

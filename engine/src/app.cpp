@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -52,7 +53,7 @@ Texture Engine::create_texture(int width, int height, const uint8_t* rgba, Filte
     return renderer_.create_texture(width, height, rgba, filter);
 }
 
-void Engine::draw(const Sprite& sprite) { renderer_.submit(sprite); }
+void Engine::draw(const Transform& transform, const Sprite& sprite) { renderer_.submit(transform, sprite); }
 
 namespace app {
 namespace {
@@ -148,11 +149,20 @@ void finger(App& app, const SDL_Event& e) {
 
 void step(App& app) {
     read_move(app);
+    World& world = app.engine->world;
+    world.each<Transform>([&](Entity e, Transform& t) { world.add(e, Previous{t}); });
     app.game->update(*app.engine);
     // Cleared per update, not per frame, so a press is seen exactly once even
     // when a frame runs zero or several updates.
     app.engine->input.action = false;
     app.engine->input.pressed_.fill(false);
+}
+
+void draw(App& app, float alpha) {
+    app.game->draw(*app.engine, alpha);
+    World& world = app.engine->world;
+    world.each<Transform, Sprite>(
+        [&](Entity e, Transform&, Sprite& s) { app.renderer->submit(interpolated(world, e, alpha), s); });
 }
 
 template <class F>
@@ -222,7 +232,7 @@ SDL_AppResult iterate(void* state) {
         const bool last = app.options.frames && app.frame + 1 >= app.options.frames;
         if (last && !app.options.screenshot.empty()) app.renderer->capture(app.options.screenshot);
 
-        app.game->draw(*app.engine, alpha);
+        draw(app, alpha);
         if (!app.renderer->render(app.engine->camera)) {
             SDL_Delay(5);
             return SDL_APP_CONTINUE;

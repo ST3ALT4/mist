@@ -1,6 +1,8 @@
 // Public engine API. World space is right-handed with Y up; the ground is the XZ plane.
 #pragma once
 
+#include <eng/components.h>
+
 #include <SDL3/SDL_scancode.h>
 
 #include <array>
@@ -8,38 +10,9 @@
 #include <memory>
 #include <string>
 
-#include <glm/glm.hpp>
-
 namespace eng {
 
-using glm::mat4;
-using glm::vec2;
-using glm::vec3;
-using glm::vec4;
-
-// Handle to a GPU texture. The default handle is a plain white pixel.
-struct Texture {
-    uint32_t id = 0;
-};
-
 enum class Filter { Nearest, Linear };
-
-enum class Facing {
-    Upright,    // stands on the ground, turns about Y to face the camera
-    Ground,     // lies flat on the ground
-    FaceCamera, // always parallel to the screen (particles, markers)
-};
-
-struct Sprite {
-    vec3 position{0};
-    vec2 size{1};
-    Texture texture{};
-    vec4 color{1};           // linear RGBA, multiplied with the texture
-    vec4 uv{0, 0, 1, 1};     // u0 v0 u1 v1, top-left origin; swap u0/u1 to mirror
-    vec2 pivot{0.5f, 0.0f};  // where `position` is in the quad; default bottom centre
-    Facing facing = Facing::Upright;
-    bool blend = false;      // false: hard edges. true: soft alpha
-};
 
 // Orbits `target`.
 struct Camera {
@@ -78,6 +51,7 @@ class Renderer;
 
 class Engine {
 public:
+    World world;
     Camera camera;
     Input input;
 
@@ -86,7 +60,8 @@ public:
     // `rgba` holds width * height sRGB pixels, 4 bytes each, top row first.
     Texture create_texture(int width, int height, const uint8_t* rgba, Filter filter = Filter::Nearest);
 
-    void draw(const Sprite& sprite); // call from Game::draw
+    // Draws something that is not an entity, for one frame. Call from Game::draw.
+    void draw(const Transform& transform, const Sprite& sprite);
     void quit() { quit_ = true; }
 
     explicit Engine(Renderer& renderer) : renderer_(renderer) {}
@@ -106,9 +81,11 @@ public:
     virtual void init(Engine&) {}
     // Runs at a fixed 60 Hz whatever the display's refresh rate.
     virtual void update(Engine&) {}
-    // Runs once per displayed frame. `alpha` in [0, 1) is how far time has moved
-    // toward the next update: draw at mix(previous, current, alpha).
-    virtual void draw(Engine&, float alpha) = 0;
+    // Runs once per displayed frame, before the engine draws every entity that has
+    // a Transform and a Sprite. Move the camera here. `alpha` in [0, 1) is how far
+    // time has moved from the previous update to the current one: pass it to
+    // interpolated() to find where an entity is drawn.
+    virtual void draw(Engine&, float /*alpha*/) {}
 };
 
 std::unique_ptr<Game> create_game(); // defined by ENG_GAME

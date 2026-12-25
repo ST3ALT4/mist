@@ -37,18 +37,39 @@ Every game accepts these development options:
 
 Set `SDL_VIDEODRIVER=offscreen` to run without a window (works on Mesa drivers).
 
+## Entities
+
+A game creates entities in `engine.world` from components, which are plain structs.
+The engine draws everything that has a `Transform` and a `Sprite`, smoothly between
+updates. Loops may create, destroy and change entities freely:
+
+    Entity hero = world.create(Transform{}, Sprite{.texture = hero_png}, Health{3});
+    world.each<Health, const Transform>([&](Entity e, Health& h, const Transform& t) {
+        if (h.points == 0) world.destroy(e);
+    });
+
+## Tests
+
+    cmake -S tests -B build/tests -G Ninja && cmake --build build/tests
+    ctest --test-dir build/tests -j2 --output-on-failure
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `engine/include/eng/eng.h` | the whole public API |
+| `engine/include/eng/eng.h` | the public API: start reading here |
+| `engine/include/eng/ecs.h` | entities and components (`World`) |
+| `engine/include/eng/components.h` | components the engine understands |
 | `engine/src/app.cpp` | loop, input, lifecycle |
-| `engine/src/renderer.cpp` | all Vulkan code |
+| `engine/src/renderer.cpp` | puts a frame together from the passes |
+| `engine/src/sprite_pass.cpp` | draws sprites |
+| `engine/src/gpu.cpp`, `swapchain.cpp`, `textures.cpp` | Vulkan device, window images, textures |
 | `engine/shaders/` | Slang shaders, compiled into the library |
 | `cmake/eng.cmake` | `eng_add_game()`, used by games |
 | `tools/cli/` | the `eng` command |
 | `templates/game/` | what `eng new` copies |
 | `samples/meadow/` | example game |
+| `tests/` | unit tests, and a run of the sample checked by the Vulkan validation layers |
 
 ## Status
 

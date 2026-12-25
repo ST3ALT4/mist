@@ -3,7 +3,8 @@
 // Not part of ctest. Build it in Release for numbers that mean something:
 //   cmake -S tests -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release
 //   cmake --build build/bench --target collision_bench
-#include <mist/collision.h>
+#include "internal.h"
+#include "solid_models.h"
 
 #include <algorithm>
 #include <chrono>
@@ -27,6 +28,8 @@ int main() {
         const float half = 40; // so 2000 boxes are one to every 3 square metres: a dense level
         World world;
         Collision collision(world);
+        const auto models = std::make_shared<SolidModels>();
+        Internal::use(collision, models);
         const auto building = Clock::now();
         if (squares) {
             std::vector<vec3> corners;
@@ -38,8 +41,8 @@ int main() {
                 for (int j = 0; j < squares; ++j)
                     corners.insert(corners.end(), {corner(i, j), corner(i, j + 1), corner(i + 1, j),
                                                    corner(i + 1, j), corner(i, j + 1), corner(i + 1, j + 1)});
-            collision.add_model({0}, std::move(corners));
-            world.create(Transform{}, Collider::mesh({0}));
+            models->add({1}, std::move(corners));
+            world.create(Transform{}, Collider::mesh({1}));
             collision.refresh();
             std::printf("%d triangles, ready in %.1f ms\n", squares * squares * 2,
                         microseconds(Clock::now() - building) / 1000);
@@ -67,7 +70,7 @@ int main() {
                 if (c.grounded && rng() % 120 == 0) c.velocity.y = 7;
             });
             const auto start = Clock::now();
-            collision.step(1.0f / 60.0f);
+            Internal::step(collision, 1.0f / 60.0f);
             times.push_back(microseconds(Clock::now() - start));
         }
         auto start = Clock::now();

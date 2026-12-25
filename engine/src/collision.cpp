@@ -1,7 +1,9 @@
 #include <mist/collision.h>
 
+#include "internal.h"
+#include "log.h"
 #include "shapes.h"
-#include "triangles.h"
+#include "solid_models.h"
 
 #include <algorithm>
 #include <array>
@@ -125,13 +127,8 @@ vec3 clip(vec3 wanted, const vec3* normals, int count) {
 } // namespace
 
 struct Collision::Impl {
-    struct SolidModel {
-        std::vector<vec3> corners; // until the tree is needed
-        std::unique_ptr<const TriangleTree> tree;
-    };
-
     World& world;
-    std::vector<SolidModel> models; // by the model's id
+    std::shared_ptr<SolidModels> models;
     std::vector<Body> bodies;     // everything but characters
     std::vector<Body> characters; // few and always moving, so they are not in the grid
     std::vector<Touch> touches, old_touches;
@@ -177,21 +174,15 @@ struct Collision::Impl {
         build_grid();
     }
 
-    // Models that never become solid cost no more than their corners.
-    const TriangleTree& tree_of(Model model) {
-        if (model.id >= models.size()) throw std::logic_error("a mesh Collider needs a model from Engine::load_model");
-        SolidModel& m = models[model.id];
-        if (!m.tree) {
-            m.tree = std::make_unique<TriangleTree>(m.corners);
-            m.corners = {};
-        }
-        return *m.tree;
-    }
-
     // False if nothing of it is solid.
     bool place_mesh(Body& body, const Transform& t, const Collider& c) {
         if (c.trigger) throw std::logic_error("a trigger cannot be a mesh, use a box or capsule");
-        const TriangleTree& tree = tree_of(c.model);
+        const TriangleTree* found = models ? models->tree(c.model) : nullptr;
+        if (!found) {
+            if (c.model.id) warn_once("a Collider has a model that is no longer loaded");
+            return false;
+        }
+        const TriangleTree& tree = *found;
         const vec3 least = glm::abs(t.scale);
         if (tree.empty() || !(std::min({least.x, least.y, least.z}) > 1e-6f)) return false;
         const glm::mat3 rotation = glm::mat3_cast(glm::normalize(t.rotation));
@@ -598,9 +589,8 @@ struct Collision::Impl {
 Collision::Collision(World& world) : impl_(std::make_unique<Impl>(world)) { impl_->build_grid(); }
 Collision::~Collision() = default;
 
-void Collision::add_model(Model model, std::vector<vec3> corners) {
-    if (model.id >= impl_->models.size()) impl_->models.resize(size_t(model.id) + 1);
-    impl_->models[model.id] = {std::move(corners), nullptr};
+void Internal::use(Collision& collision, std::shared_ptr<SolidModels> models) {
+    collision.impl_->models = std::move(models);
 }
 
 void Collision::refresh() { impl_->refresh(); }

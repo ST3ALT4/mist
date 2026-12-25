@@ -24,8 +24,9 @@ public:
     void set_shader(uint32_t id, std::span<const uint32_t> spirv);
 
     Model create(const ModelData& data);
+    void destroy(Model model); // the GPU must be idle
 
-    void submit(const Transform& transform, const Mesh& mesh); // throws if the model handle is invalid
+    void submit(const Transform& transform, const Mesh& mesh);
     void clear() { items_.clear(); }
 
     // `settings` is a block of the SettingsBuffer.
@@ -46,11 +47,12 @@ private:
     struct Entry {
         Buffer vertices, indices;
         std::vector<Part> parts;
+        std::vector<Texture> textures;
     };
     struct Item {
         mat4 transform;
         vec4 color;
-        uint32_t model;
+        Model model;
         bool mirrored;
     };
     PipelineDesc describe() const; // what all pipelines of this pass share
@@ -64,7 +66,7 @@ private:
     std::vector<Shader> shaders_;
     VkPipeline shadow_opaque_ = VK_NULL_HANDLE;
     VkPipeline shadow_masked_ = VK_NULL_HANDLE;
-    std::vector<Entry> models_;
+    Slots<Entry> models_;
     std::vector<Item> items_;
 };
 

@@ -1,6 +1,6 @@
 #include "input.h"
 
-#include "ui.h"
+#include "internal.h"
 
 #include <algorithm>
 
@@ -14,7 +14,7 @@ void finger(Engine& engine, const SDL_Event& e) {
     const SDL_TouchDeviceType type = SDL_GetTouchDeviceType(f.touchID);
     if (type == SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE || type == SDL_TOUCH_DEVICE_INDIRECT_RELATIVE) return;
 
-    Ui::Impl& ui = engine.ui.impl();
+    auto& ui = Internal::of(engine.ui);
     const vec2 position = vec2(f.x, f.y) * ui.screen.size;
     switch (e.type) {
     case SDL_EVENT_FINGER_DOWN:
@@ -48,14 +48,14 @@ void key(Engine& engine, const SDL_KeyboardEvent& e) {
         input.down_[e.scancode] = input.pressed_[e.scancode] = true;
         if (e.scancode == SDL_SCANCODE_SPACE) input.action = true;
         // A phone's back button is no sign of a keyboard.
-        if (e.scancode != SDL_SCANCODE_AC_BACK) engine.ui.impl().pointers.use_keyboard(input);
+        if (e.scancode != SDL_SCANCODE_AC_BACK) Internal::of(engine.ui).pointers.use_keyboard(input);
     }
 }
 
 } // namespace
 
 void handle_input(Engine& engine, SDL_Window* window, const SDL_Event& e) {
-    Ui::Impl& ui = engine.ui.impl();
+    auto& ui = Internal::of(engine.ui);
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
@@ -92,7 +92,7 @@ void handle_input(Engine& engine, SDL_Window* window, const SDL_Event& e) {
 
 void release_input(Engine& engine) {
     Input& input = engine.input;
-    engine.ui.impl().pointers.cancel_all(input);
+    Internal::of(engine.ui).pointers.cancel_all(input);
     input.down_.fill(false);
     input.pressed_.fill(false);
     input.action = false;
@@ -105,7 +105,7 @@ void begin_update(Engine& engine) {
     };
     vec2 move(axis(SDL_SCANCODE_A, SDL_SCANCODE_LEFT, SDL_SCANCODE_D, SDL_SCANCODE_RIGHT),
               axis(SDL_SCANCODE_S, SDL_SCANCODE_DOWN, SDL_SCANCODE_W, SDL_SCANCODE_UP));
-    Pointers& pointers = engine.ui.impl().pointers;
+    Pointers& pointers = Internal::of(engine.ui).pointers;
     pointers.apply(engine.controls);
     move += pointers.stick(engine.controls);
     const float len = glm::length(move);
@@ -127,7 +127,7 @@ void begin_ui(Engine& engine, SDL_Window* window) {
     SDL_Rect safe{0, 0, width, height};
     SDL_GetWindowSafeArea(window, &safe);
     const Rect safe_pixels{vec2(safe.x, safe.y) * density, vec2(safe.x + safe.w, safe.y + safe.h) * density};
-    engine.ui.impl().begin_frame(pixels, safe_pixels, engine.ui.scale);
+    Internal::of(engine.ui).begin_frame(pixels, safe_pixels, engine.ui.scale);
 }
 
 } // namespace mist

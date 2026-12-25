@@ -10,7 +10,7 @@
 
 using namespace mist;
 
-class Overlay : public Game {
+class Overlay : public Scene {
     int frame_ = 0, clicks_ = 0, jumps_ = 0, taps_ = 0;
     vec2 move_{0};
 
@@ -46,7 +46,6 @@ class Overlay : public Game {
 
 public:
     void init(Engine& engine) override {
-        engine.load_font("DejaVuSans.ttf");
         expect(engine.ui.measure("text").x > 0, "init can measure text");
     }
 
@@ -121,4 +120,13 @@ public:
     }
 };
 
-MIST_GAME(Overlay)
+class OverlayGame : public Game {
+public:
+    void configure(Config& config) override { config.title = "Overlay"; }
+    void init(Engine& engine) override {
+        engine.load_font("DejaVuSans.ttf");
+        engine.go_to<Overlay>();
+    }
+};
+
+MIST_GAME(OverlayGame)

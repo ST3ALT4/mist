@@ -3,11 +3,13 @@
 
 #include <mist/animation.h>
 #include <mist/audio.h>
+#include <mist/camera.h>
 #include <mist/collision.h>
 #include <mist/components.h>
 #include <mist/light.h>
 #include <mist/model.h>
 #include <mist/pointer.h>
+#include <mist/scene.h>
 #include <mist/style.h>
 #include <mist/ui.h>
 
@@ -18,27 +20,10 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mist {
-
-enum class Filter { Nearest, Linear };
-
-// Orbits `target`.
-struct Camera {
-    vec3 target{0};
-    float distance = 12.0f;
-    float yaw = 0.0f;                   // radians
-    float pitch = glm::radians(35.0f);  // radians above the ground
-    float fov = glm::radians(40.0f);    // vertical
-    static constexpr float near = 0.1f, far = 500.0f; // what is nearer or further is not drawn
-
-    vec3 forward() const;
-    mat4 view_proj(float aspect) const;
-    // Where a point in the world is on a screen of this size, from its top left. That may
-    // be off the screen. Nothing if the point is behind the camera.
-    std::optional<vec2> to_screen(vec3 point, vec2 size) const;
-};
 
 struct Input {
     // Movement with length <= 1; x is right, y is up. WASD, arrow keys, or the
@@ -68,63 +53,67 @@ class Renderer;
 
 class Engine {
 public:
-    World world;
-    Collision collision{world};
-    Camera camera;
-    Sun sun;
-    Style style; // how the scene is drawn; may be changed at any time
     Input input;
     Audio audio;
     TouchControls controls;
-    Ui ui; // for Game::draw
+    Ui ui; // for Scene::draw
 
-    // Loads a PNG, relative to the game's assets/ directory.
-    Texture load_texture(const std::string& path, Filter filter = Filter::Nearest);
+    // Shows a new scene, made from these arguments, in place of the current one: before the
+    // next update, so what is running now is still finished.
+    //     engine.go_to<Level>(session, 2);
+    template <class S, class... Args>
+    void go_to(Args&&... args) {
+        go_to(std::make_unique<S>(std::forward<Args>(args)...));
+    }
+    void go_to(std::unique_ptr<Scene> scene);
+    void quit();
+
+    // Files are relative to the game's assets/ directory, and stay loaded as long as the game
+    // runs. Scene has the same functions for what only one scene needs. Loading a file again
+    // costs nothing. A file that is missing or broken ends the game with a message.
+    //
+    // A default handle, such as Texture{}, stands for nothing and may be used anywhere.
+    Texture load_texture(const std::string& path, Filter filter = Filter::Nearest); // a PNG
     // `rgba` holds width * height sRGB pixels, 4 bytes each, top row first.
     Texture create_texture(int width, int height, const uint8_t* rgba, Filter filter = Filter::Nearest);
-    // Loads a static model from a .glb or .gltf file in assets/, with its textures.
-    // Throws if the file needs something the engine does not support.
+    // A static model from a .glb or .gltf file, with its textures.
     Model load_model(const std::string& path);
+    // WAV, MP3 or FLAC, decoded at once. Mono is best for sounds in the world.
+    Sound load_sound(const std::string& path);
+    // The same for long pieces, which are kept compressed and decoded while they play.
+    // MP3 can leave a short gap where it loops; WAV and FLAC do not.
+    Music load_music(const std::string& path);
+    // A .ttf. The first one is used wherever no font is named.
+    Font load_font(const std::string& path);
     // Load shaders/<name>.surface.slang and shaders/<name>.effect.slang of the game, which
     // the build has compiled. See shaders/mist/ in the engine for what they can use.
     SurfaceShader load_surface(const std::string& name);
     EffectShader load_effect(const std::string& name);
-    // Loads a .ttf from assets/. The first one is used wherever no font is named.
-    Font load_font(const std::string& path);
 
-    // Draws something that is not an entity, for one frame. Call from Game::draw.
+    // Draws something that is not an entity, for one frame. Call from Scene::draw.
     void draw(const Transform& transform, const Sprite& sprite);
     void draw(const Transform& transform, const Mesh& mesh);
     void draw(const Transform& transform, const PointLight& light);
     // Where a point in the world is on the screen, in UI units, to put a name or a number
     // there. Set the camera first. Nothing if the point is behind the camera.
-    std::optional<vec2> to_ui(vec3 point) const { return camera.to_screen(point, ui.size()); }
-    void quit() { quit_ = true; }
+    std::optional<vec2> to_ui(vec3 point) const;
 
-    explicit Engine(Renderer& renderer);
-    bool quit_requested() const { return quit_; }
+    ~Engine();
 
 private:
-    Renderer& renderer_;
-    bool quit_ = false;
+    friend struct Internal;
+    struct Impl;
+    explicit Engine(Renderer& renderer);
+    std::unique_ptr<Impl> impl_;
 };
 
+// The game as a whole. Its members live as long as it runs.
 class Game {
 public:
-    static constexpr float dt = 1.0f / 60.0f;
-
     virtual ~Game() = default;
     virtual void configure(Config&) {}
-    virtual void init(Engine&) {}
-    // Runs at a fixed 60 Hz whatever the display's refresh rate. After it returns,
-    // and in the same step, the engine moves every Character, then finds the
-    // touches, then sets the Sprite of every Animation, then moves the sounds.
-    virtual void update(Engine&) {}
-    // Runs once per displayed frame, before the engine draws every entity that has
-    // a Transform and a Sprite, Mesh or PointLight. Move the camera and draw the UI here.
-    // `alpha` in [0, 1) is how far time has moved from the previous update to the
-    // current one: pass it to interpolated() to find where an entity is drawn.
-    virtual void draw(Engine&, float /*alpha*/) {}
+    // Loads what all scenes need and goes to the first one.
+    virtual void init(Engine&) = 0;
 };
 
 std::unique_ptr<Game> create_game(); // defined by MIST_GAME

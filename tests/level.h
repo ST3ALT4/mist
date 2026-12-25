@@ -1,6 +1,9 @@
 // A level for testing collision in.
 #pragma once
 
+#include "internal.h"
+#include "solid_models.h"
+
 #include <mist/collision.h>
 
 #include <algorithm>
@@ -52,11 +55,14 @@ inline std::vector<vec3> box_corners(vec3 size, float cell = 0.7f) {
 struct Level {
     World w;
     Collision c{w};
-    uint32_t models = 0;
+    std::shared_ptr<SolidModels> models = std::make_shared<SolidModels>();
+    uint32_t last_model = 0;
+
+    Level() { Internal::use(c, models); }
 
     Model model(std::vector<vec3> corners) {
-        c.add_model({models}, std::move(corners));
-        return {models++};
+        models->add({++last_model}, std::move(corners));
+        return {last_model};
     }
     void make_meshes() {
         w.each<Collider>([&](Entity e, Collider& collider) {
@@ -79,13 +85,13 @@ struct Level {
     Entity hero(vec3 feet, vec3 velocity = {}) {
         return w.create(Transform{.position = feet}, Collider::capsule(0.6f, 1.6f), Character{.velocity = velocity});
     }
-    // As the engine does it; `move` stands for Game::update.
+    // As the engine does it; `move` stands for Scene::update.
     void step(int count = 1, const std::function<void()>& move = {}) {
         for (int i = 0; i < count; ++i) {
             w.each<Transform>([&](Entity e, Transform& t) { w.add(e, Previous{t}); });
             if (move) move();
             if (boxes_as_meshes) make_meshes();
-            c.step(dt);
+            Internal::step(c, dt);
         }
     }
     vec3 at(Entity e) { return w.get<Transform>(e).position; }

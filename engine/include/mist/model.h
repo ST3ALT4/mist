@@ -5,9 +5,10 @@
 
 namespace mist {
 
-// Handle to a loaded model, from Engine::load_model. The default handle is invalid.
+// Handle to a loaded model, from Engine::load_model. The default handle is none, which is
+// neither seen nor solid.
 struct Model {
-    uint32_t id = UINT32_MAX;
+    uint32_t id = 0;
 };
 
 // Draws a model at the entity's Transform.

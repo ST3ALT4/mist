@@ -15,7 +15,7 @@ struct Ui::Impl {
     std::vector<OverlayItem> items;
 
     void begin_frame(vec2 pixels, const Rect& safe_pixels, float scale);
-    // Call after Game::draw. Puts the touch controls under everything the game drew.
+    // Call after Scene::draw. Puts the touch controls under everything the game drew.
     void end_frame(const TouchControls& controls, bool show_controls);
 
     void add_box(const Rect& rect, vec4 color, float radius, float border, Texture texture = {});

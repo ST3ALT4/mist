@@ -2,7 +2,7 @@
 // time and without a device, except for the tests of threads at the end.
 #include <mist/audio.h>
 
-#include "audio_output.h"
+#include "internal.h"
 #include "test.h"
 
 #include <algorithm>
@@ -13,7 +13,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <map>
 #include <numbers>
 #include <stdexcept>
 #include <thread>
@@ -62,29 +61,22 @@ struct Range {
 };
 
 struct Rig {
-    std::map<std::string, Bytes> files;
     World world;
-    Audio audio{[this](const std::string& path) {
-        const auto it = files.find(path);
-        if (it == files.end()) throw std::runtime_error("cannot read '" + path + "'");
-        return it->second;
-    }};
+    Audio audio;
     std::vector<float> out;
     Listener camera;
 
     Rig() {
-        audio.start({.tap = [this](const float* s, uint32_t frames) { out.insert(out.end(), s, s + frames * 2); }});
+        Internal::start(audio, {.tap = [this](const float* s, uint32_t frames) { out.insert(out.end(), s, s + frames * 2); }});
     }
     void step(int updates = 1) {
-        for (int i = 0; i < updates; ++i) audio.step(world, camera);
+        for (int i = 0; i < updates; ++i) Internal::step(audio, world, camera);
     }
     Sound add(const Bytes& bytes) {
-        files["x"] = bytes;
-        return audio.load_sound("x");
+        return Internal::load_sound(audio, bytes, "x");
     }
     Music add_music(const Bytes& bytes) {
-        files["x"] = bytes;
-        return audio.load_music("x");
+        return Internal::load_music(audio, bytes, "x");
     }
     size_t frames() const { return out.size() / 2; }
 
@@ -165,8 +157,6 @@ TEST(stereo_and_other_rates) {
 
 TEST(files_that_cannot_be_played_are_refused) {
     Rig r;
-    CHECK(error_of([&] { r.audio.load_sound("no.wav"); }).find("no.wav") != std::string::npos);
-    CHECK(error_of([&] { r.audio.load_music("no.wav"); }).find("no.wav") != std::string::npos);
     const Bytes good = tone(0.1f, 440, 0.5f);
     const Bytes text(1000, 'x'), empty, header(good.begin(), good.begin() + 20), silent = wav({}, 1, 48000);
     for (const Bytes& bad : {text, empty, header, silent}) {
@@ -511,12 +501,12 @@ TEST(recording_is_repeatable) {
             Rig r;
             const Sound s = r.add(tone(0.3f, 300, 0.4f, 22050));
             const Music m = r.add_music(tone(0.7f, 200, 0.4f, 22050));
-            r.audio.start({.device = AudioSettings::Device::Default, .record = path}); // the file wins
+            Internal::start(r.audio, {.device = AudioSettings::Device::Default, .record = path}); // the file wins
             r.audio.play_music(m);
             for (int i = 0; i < 4; ++i) r.world.create(Transform{.position = {i * 5, 0, 0}}, SoundSource{.sound = s});
             for (int i = 0; i < 60; ++i) {
                 if (i % 7 == 0) r.audio.play(s, {.pitch = 1 + 0.1f * float(i % 5)});
-                if (i == 30) r.audio.suspend(), r.audio.resume();
+                if (i == 30) Internal::suspend(r.audio), Internal::resume(r.audio);
                 r.step();
             }
         }
@@ -527,34 +517,34 @@ TEST(recording_is_repeatable) {
     CHECK(runs[0] == runs[1]);
     CHECK(std::any_of(runs[0].begin() + 1000, runs[0].end(), [](uint8_t b) { return b != 0; }));
     Rig r;
-    CHECK(error_of([&] { r.audio.start({.record = "/no/such/folder/x.wav"}); }).find("/no/such/folder") != std::string::npos);
+    CHECK(error_of([&] { Internal::start(r.audio, {.record = "/no/such/folder/x.wav"}); }).find("/no/such/folder") != std::string::npos);
 }
 
 // The null device mixes on a thread of its own, in real time.
 TEST(suspend_and_resume_with_a_device) {
     using namespace std::chrono_literals;
     Rig r;
-    r.audio.start({.device = AudioSettings::Device::Null});
+    Internal::start(r.audio, {.device = AudioSettings::Device::Null});
     const Voice v = r.audio.play(r.add(flat(0.3f, 0.5f)));
     std::this_thread::sleep_for(50ms);
     r.step();
     CHECK(r.audio.playing(v));
-    r.audio.suspend();
+    Internal::suspend(r.audio);
     std::this_thread::sleep_for(400ms);
     CHECK(r.audio.playing(v)); // time stood still
-    r.audio.resume();
+    Internal::resume(r.audio);
     for (int i = 0; i < 200 && r.audio.playing(v); ++i) std::this_thread::sleep_for(10ms);
     CHECK(!r.audio.playing(v));
-    r.audio.suspend();
-    r.audio.suspend(); // twice does no harm
-    r.audio.resume();
-    r.audio.resume();
+    Internal::suspend(r.audio);
+    Internal::suspend(r.audio); // twice does no harm
+    Internal::resume(r.audio);
+    Internal::resume(r.audio);
 }
 
 TEST(a_missing_or_dying_device_changes_nothing) {
     for (const auto device : {AudioSettings::Device::Missing, AudioSettings::Device::Dead}) {
         Rig r;
-        r.audio.start({.device = device, .stall_ms = 30});
+        Internal::start(r.audio, {.device = device, .stall_ms = 30});
         const Sound s = r.add(flat(0.1f, 0.5f));
         for (int round = 0; round < 2; ++round) {
             const Voice v = r.audio.play(s);
@@ -565,15 +555,15 @@ TEST(a_missing_or_dying_device_changes_nothing) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
             CHECK(!r.audio.playing(v) && r.audio.music() == Music{});
-            r.audio.suspend();
-            r.audio.resume();
+            Internal::suspend(r.audio);
+            Internal::resume(r.audio);
         }
     }
 }
 
 TEST(the_game_and_the_mixing_thread_do_not_race) {
     Rig r;
-    r.audio.start({.device = AudioSettings::Device::Null});
+    Internal::start(r.audio, {.device = AudioSettings::Device::Null});
     std::vector<Sound> sounds{r.add(tone(0.01f, 440, 0.1f)), r.add(tone(0.2f, 300, 0.1f, 22050))};
     std::vector<Music> pieces{r.add_music(tone(0.1f, 200, 0.1f)),
                               r.add_music(file(std::filesystem::path(TEST_DATA) / "tone.mp3"))};
@@ -605,9 +595,54 @@ TEST(the_game_and_the_mixing_thread_do_not_race) {
         if (i % 41 == 0) r.audio.pause_effects();
         if (i % 43 == 0) r.audio.resume_effects();
         if (i % 40 == 0) sounds.push_back(r.add(tone(0.05f, 500, 0.1f))); // loading while others play
-        if (i % 60 == 0) r.audio.suspend(), r.audio.resume();
+        if (i % 60 == 0) Internal::suspend(r.audio), Internal::resume(r.audio);
         r.audio.master_volume = float(pick(10)) * 0.1f;
         r.step();
         if (i % 3 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+}
+
+TEST(unloaded_sounds_are_heard_to_their_end_but_not_played_again) {
+    Rig r;
+    const Sound first = r.add(flat(0.5f, 0.5f));
+    const Voice v = r.audio.play(first);
+    r.step(3);
+    Internal::unload(r.audio, first);
+    const Sound second = r.add(flat(0.5f, 0.25f)); // takes the place of the first
+    CHECK(second.id != first.id);
+    r.step(3);
+    CHECK(r.audio.playing(v) && close_to(r.level(), 0.5f));
+    r.audio.stop(v);
+    r.step(3);
+    CHECK(!r.audio.playing(r.audio.play(first)));
+    CHECK(!r.audio.playing(r.audio.play({})));
+    CHECK(r.audio.playing(r.audio.play(second)));
+}
+
+TEST(unloaded_music_fades_out) {
+    Rig r;
+    const Music m = r.add_music(flat(20, 0.5f));
+    r.audio.play_music(m, 0);
+    r.step(3);
+    Internal::unload(r.audio, m);
+    CHECK(r.audio.music() == Music{});
+    r.step(10);
+    CHECK(r.level() > 0.1f && r.level() < 0.5f);
+    r.step(70);
+    CHECK(r.level() == 0);
+}
+
+TEST(a_scene_takes_its_world_sounds_and_loops_along) {
+    Rig r;
+    const Sound s = r.add(flat(5, 0.1f));
+    const Voice click = r.audio.play(s), loop = r.audio.play(s, {.loop = true}), there = r.audio.play_at(s, {});
+    const Entity e = r.world.create(Transform{}, SoundSource{.sound = s});
+    r.audio.pause_effects();
+    r.audio.resume_effects();
+    r.step(3);
+    Internal::end_scene(r.audio);
+    r.world.destroy(e);
+    r.step(5);
+    CHECK(r.audio.playing(click) && !r.audio.playing(loop) && !r.audio.playing(there));
+    CHECK(close_to(r.level(), 0.1f));
 }

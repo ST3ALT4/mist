@@ -74,9 +74,50 @@ version comes from `project(... VERSION 1.2)`, and the icon from `icon.png` besi
 
 Every build is signed with the debug key in `~/.android`, so none can go to a store yet.
 
+## Scenes
+
+A game is made of scenes, such as a menu and levels. Each is a class with its own `world`,
+`collision`, `camera`, `sun` and `style`:
+
+    struct Session { int coins = 0; };             // what the scenes share
+
+    class Level : public Scene {
+        Session& session_;
+        int number_;
+
+    public:
+        Level(Session& session, int number) : session_(session), number_(number) {}
+        void init(Engine& engine) override;                // once: load files, fill the world
+        void update(Engine& engine) override;              // 60 times a second
+        void draw(Engine& engine, float alpha) override;   // every frame: the camera and the UI
+    };
+
+    class MyGame : public Game {
+        Session session_;                          // lives as long as the game runs
+
+    public:
+        void init(Engine& engine) override { engine.go_to<Level>(session_, 1); }
+    };
+
+    MIST_GAME(MyGame)
+
+`engine.go_to<Level>(session_, 2)` works from anywhere, and gives its arguments to the scene's
+constructor. The change happens before the next update, so whatever is running is finished first.
+The old scene is destroyed before the new one's `init`.
+
+What a scene loads with its own `load_texture()`, `load_model()`, `load_sound()` and
+`load_music()` is unloaded when it ends, except for files the next scene loads as well. What is
+loaded from `engine` stays. Loading a file twice costs nothing and gives the same handle. An
+empty handle, such as `Texture{}`, stands for nothing and may be used anywhere: it is drawn in a
+plain colour, not at all, or is silent. A file that is missing or broken ends the game with a
+message; a handle whose file has been unloaded is only reported in the log.
+
+For a pause menu, call `freeze()` in each update that is to be skipped. Characters, animations
+and sounds then stand still; the music plays on.
+
 ## Entities
 
-A game creates entities in `engine.world` from components, which are plain structs.
+A scene creates entities in its `world` from components, which are plain structs.
 The engine draws everything that has a `Transform` and a `Sprite` or `Mesh`, smoothly
 between updates. Loops may create, destroy and change entities freely:
 
@@ -95,7 +136,7 @@ is over, and `facing_view()` picks the view for the direction a character faces:
     Clip walk{.texture = sheet, .frames = grid_frames(8, 4, 0, 6), .fps = 10};
     world.get<Animation>(hero).play(walk);
 
-Clips are not copied, so keep them where they are, for example in the game class.
+Clips are not copied, so keep them where they are, for example in the scene.
 
 ## Collision
 
@@ -105,16 +146,17 @@ A `Character` walks, jumps, climbs steps, slides along walls and rides moving bo
     world.create(Transform{}, Collider{.size = {24, 1, 16}, .offset = {0, -0.5f, 0}});
     Entity hero = world.create(Transform{}, Sprite{}, Character{}, Collider::capsule(0.6f, 1.5f));
 
-    Character& c = world.get<Character>(hero); // in Game::update
-    c.velocity.x = input.move.x * 4;
-    c.velocity.z = -input.move.y * 4;
+    Character& c = world.get<Character>(hero); // in Scene::update
+    const vec3 walk = camera.on_ground(input.move) * 4.0f; // up is away from the camera
+    c.velocity.x = walk.x;
+    c.velocity.z = walk.z;
     if (input.action && c.grounded) c.velocity.y = 7;
 
-`engine.collision` has `raycast()`, `overlap()` and `touches()`, the list of what is
+`collision` has `raycast()`, `overlap()` and `touches()`, the list of what is
 inside colliders marked `trigger`. Each update runs in this order, so what the game
 sets takes effect at once and what it reads is the outcome of the update before:
 
-1. `Game::update`
+1. `Scene::update`
 2. characters move, one after the other
 3. touches are found
 4. animations set their sprites
@@ -127,7 +169,7 @@ way, but one that moves further in an update than it is thick can pass them by.
 
 ## Models
 
-    Model house = engine.load_model("house.glb");
+    Model house = load_model("house.glb");
     world.create(Transform{.position = {4, 0, -2}}, Mesh{.model = house});
 
 `.glb` and `.gltf` files work, with embedded or separate PNG textures. The engine uses
@@ -158,12 +200,12 @@ small ledge is something to bump into.
 
 ## Light
 
-`engine.sun` has a direction, a colour and an ambient colour, and casts shadows. Its
+`sun` has a direction, a colour and an ambient colour, and casts shadows. Its
 defaults show textures in full sunlight in their own colours. A `PointLight` shines from
 its entity's `Transform`, without shadows; the 8 that matter most around the camera's
 target are used. Colours are linear and may exceed 1.
 
-    engine.sun.color = {0.5f, 0.3f, 0.2f};
+    sun.color = {0.5f, 0.3f, 0.2f};
     world.create(Transform{.position = {0, 2, 0}}, PointLight{.color = {1, 0.7f, 0.3f}, .radius = 6});
 
 Sprites that turn to the camera are lit like the ground they stand on, whichever way they
@@ -173,15 +215,15 @@ and casts no shadow. Neither do `blend` and `Ground` sprites.
 
 ## Styles
 
-`engine.style` says how the scene is drawn, and may change at any time, so each scene can look
-like a game of its own. In the diorama, L switches between three looks.
+`style` says how a scene is drawn, and may change at any time, so each scene can look like a
+game of its own. In the diorama, L switches between three looks.
 
-    Style ink{.surface = engine.load_surface("ink"),           // in init
+    Style ink{.surface = load_surface("ink"),                  // in init
               .settings = {{"spacing", 6}},
-              .effects = {{engine.load_effect("outline"), {{"width", 2.5f}}}},
+              .effects = {{load_effect("outline"), {{"width", 2.5f}}}},
               .background = {0.86f, 0.80f, 0.68f}};
-    engine.style = ink;
-    engine.style.effects[0].settings["width"] = 4;             // at any time
+    style = ink;
+    style.effects[0].settings["width"] = 4;                    // at any time
 
 Shaders are Slang files in the game's `shaders/` directory, compiled by the build. A surface
 shader, `ink.surface.slang`, decides how models and sprites look:
@@ -217,8 +259,8 @@ For an editor's Slang support, add `engine/shaders` to its search paths.
 WAV, MP3 and FLAC files work. Sounds are decoded when loaded, for playing many at once;
 music is kept compressed and decoded as it plays:
 
-    Sound jump = engine.audio.load_sound("jump.wav");
-    Music night = engine.audio.load_music("night.flac");
+    Sound jump = load_sound("jump.wav");
+    Music night = load_music("night.flac");
 
     engine.audio.play(jump, {.volume = 0.6f});
     engine.audio.play_at(splash, {4, 0, -2});
@@ -230,7 +272,9 @@ A `SoundSource` component plays from its entity, follows it, and stops when it g
     world.create(Transform{.position = {0, 2, 0}}, SoundSource{.sound = hum, .max_distance = 9});
 
 `play()` returns a `Voice` for stopping, pausing or changing that one sound; using it after
-the sound has ended does nothing. `pause_effects()` is for pause menus. Sounds in the world
+the sound has ended does nothing. `Scene::freeze()` holds all sounds but the music, as
+`pause_effects()` does. When a scene ends, its sounds in the world and its loops stop, and music
+that the next one does not load fades out. Sounds in the world
 are heard from the camera's target, facing as the camera does, and by default fall silent at
 30 metres; set `audio.listener` to hear from somewhere else.
 
@@ -242,7 +286,7 @@ background. Without a usable device the game runs on in silence.
 ## Text and UI
 
 `engine.ui` draws text, images, boxes and buttons over the scene. Nothing is kept from frame
-to frame: call it for all that should be seen in every `Game::draw`, after setting the camera.
+to frame: call it for all that should be seen in every `Scene::draw`, after setting the camera.
 
     engine.load_font("DejaVuSans.ttf");            // in init; the first font is the default
 
@@ -286,6 +330,7 @@ and hide while a keyboard or mouse is used. `engine.controls` changes them or tu
 | Path | Contents |
 | --- | --- |
 | `engine/include/mist/mist.h` | the public API: start reading here |
+| `engine/include/mist/scene.h`, `camera.h` | a level or menu with a world of its own; where it is seen from |
 | `engine/include/mist/ecs.h` | entities and components (`World`) |
 | `engine/include/mist/components.h` | components the engine understands |
 | `engine/include/mist/animation.h` | sprite sheet animation |
@@ -295,7 +340,9 @@ and hide while a keyboard or mouse is used. `engine.controls` changes them or tu
 | `engine/include/mist/style.h` | how the scene is drawn: shaders, effects and their settings |
 | `engine/include/mist/ui.h`, `font.h` | text, images and buttons on the screen |
 | `engine/include/mist/pointer.h` | fingers, the mouse and the touch controls |
-| `engine/src/app.cpp` | loop, lifecycle |
+| `engine/src/app.cpp`, `scene.cpp` | loop, lifecycle; changing scenes |
+| `engine/src/library.cpp`, `slots.h` | loaded files and who needs them; handles |
+| `engine/src/internal.h` | what the engine can do with the public classes and games cannot |
 | `engine/src/input.cpp`, `pointers.cpp` | keys, fingers and the mouse; who a press belongs to |
 | `engine/src/collision.cpp`, `shapes.cpp` | moving characters; the geometry of each shape |
 | `engine/src/triangles.cpp` | finds the triangles of a solid model near a place |
@@ -319,7 +366,7 @@ and hide while a keyboard or mouse is used. `engine.controls` changes them or tu
 | `samples/meadow/` | example game made of sprites |
 | `samples/playground/` | example of animation and collision; `make_assets.py` makes its textures and sounds |
 | `samples/diorama/` | example 3D scene in three styles; `make_scene.py` writes its model, `make_sounds.py` its sounds |
-| `tests/` | unit tests, a benchmark of collision, and runs of the samples and of two test games, for the UI and for styles, checked by the Vulkan validation layers |
+| `tests/` | unit tests, a benchmark of collision, and runs of the samples and of three test games, for the UI, styles and scenes, checked by the Vulkan validation layers |
 
 ## Status
 

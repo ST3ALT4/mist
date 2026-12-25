@@ -42,7 +42,7 @@ struct Collider {
 };
 
 // A body that walks, falls and slides along what it hits. It also needs a
-// Transform and a capsule Collider. The game sets the velocity in Game::update,
+// Transform and a capsule Collider. The game sets the velocity in Scene::update,
 // and the engine moves the entity right after that, in the same update.
 struct Character {
     // x and z are how fast the game wants it to go; the engine leaves them alone.
@@ -96,17 +96,13 @@ public:
     // while it goes through the list, so check World::alive if that matters.
     const std::vector<Touch>& touches() const;
 
-    // Three corners for each solid triangle of `model`. Engine::load_model calls this.
-    void add_model(Model model, std::vector<vec3> corners);
-
     // Takes in what was created or moved since the last update.
     void refresh();
 
-    // The engine calls this after each Game::update: refreshes, moves the
-    // characters, then finds the touches.
-    void step(float dt);
-
 private:
+    friend struct Internal;
+    void step(float dt); // refreshes, moves the characters, then finds the touches
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -1,4 +1,4 @@
-// How the scene is drawn: which shaders, and with which settings. See Engine::style.
+// How the scene is drawn: which shaders, and with which settings. See Scene::style.
 #pragma once
 
 #include <mist/components.h>
@@ -16,9 +16,9 @@ struct SurfaceShader {
 };
 
 // Handle to shaders/<name>.effect.slang, from Engine::load_effect. It changes the
-// finished picture. The default handle is invalid.
+// finished picture. The default handle does nothing.
 struct EffectShader {
-    uint32_t id = UINT32_MAX;
+    uint32_t id = 0;
 };
 
 // A value for a member of a shader's Settings: a number, a vector or a bool.

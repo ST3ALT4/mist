@@ -12,7 +12,7 @@ if(NOT MSVC)
 endif()
 include(../cmake/mist.cmake)
 
-add_executable(unit main.cpp animation.cpp audio.cpp collision.cpp ecs.cpp gltf.cpp lighting.cpp meshes.cpp settings.cpp text.cpp
+add_executable(unit main.cpp animation.cpp audio.cpp collision.cpp ecs.cpp gltf.cpp lighting.cpp meshes.cpp settings.cpp slots.cpp text.cpp
   ui.cpp)
 target_include_directories(unit PRIVATE ../engine/src) # for the parts games do not see
 target_compile_definitions(unit PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
@@ -30,10 +30,12 @@ add_test(NAME cli COMMAND ${CMAKE_COMMAND} -DMIST=$<TARGET_FILE:mist_cli> -DDIR=
          -P ${CMAKE_CURRENT_SOURCE_DIR}/cli.cmake)
 
 add_executable(collision_bench EXCLUDE_FROM_ALL collision_bench.cpp) # run by hand
+target_include_directories(collision_bench PRIVATE ../engine/src)
 target_link_libraries(collision_bench PRIVATE mist)
 
 mist_add_game(overlay overlay.cpp)
 add_subdirectory(styles)
+add_subdirectory(scenes)
 target_compile_definitions(unit PRIVATE SHADERS="${CMAKE_CURRENT_BINARY_DIR}/styles/bin/shaders")
 add_dependencies(unit styles_shaders)
 
@@ -42,7 +44,7 @@ add_dependencies(unit styles_shaders)
 foreach(sample meadow playground diorama)
   add_subdirectory(../samples/${sample} ${sample})
 endforeach()
-foreach(sample meadow playground diorama overlay styles)
+foreach(sample meadow playground diorama overlay styles scenes)
   add_test(NAME ${sample} COMMAND ${sample} --frames 600 --suspend-every 100 --screenshot ${sample}.png)
   set_tests_properties(${sample} PROPERTIES
     ENVIRONMENT SDL_VIDEODRIVER=offscreen

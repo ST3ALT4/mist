@@ -9,7 +9,7 @@
 
 using namespace mist;
 
-class Styles : public Game {
+class Styles : public Scene {
     std::vector<Style> styles_;
     int frame_ = 0, only_ = -1;
 
@@ -29,12 +29,11 @@ class Styles : public Game {
 
 public:
     void init(Engine& engine) override {
-        engine.load_font("DejaVuSans.ttf");
-        expect(throws([&] { engine.load_effect("missing"); }) && throws([&] { engine.load_surface("missing"); }),
+        expect(throws([&] { load_effect("missing"); }) && throws([&] { load_surface("missing"); }),
                "a shader that does not exist is refused");
-        const EffectShader same = engine.load_effect("same"), all = engine.load_effect("all");
-        const SurfaceShader surface = engine.load_surface("all"), same_surface = engine.load_surface("same");
-        expect(engine.load_effect("same").id == same.id && engine.load_surface("all").id == surface.id,
+        const EffectShader same = load_effect("same"), all = load_effect("all");
+        const SurfaceShader surface = load_surface("all"), same_surface = load_surface("same");
+        expect(load_effect("same").id == same.id && load_surface("all").id == surface.id,
                "loading again gives the same shader");
         const Settings settings{{"amount", 0.1f}, {"tint", vec3(1, 0.8f, 0.6f)}, {"steps", 3}, {"on", true}};
         styles_ = {
@@ -49,7 +48,6 @@ public:
         };
         if (const char* only = std::getenv("MIST_TEST_STYLE")) only_ = std::atoi(only);
 
-        World& world = engine.world;
         world.create(Transform{}, Sprite{.size = {20, 20}, .color = {0.4f, 0.6f, 0.3f, 1}, .pivot = vec2(0.5f),
                                          .facing = Facing::Ground});
         world.create(Transform{}, Sprite{.color = {0.8f, 0.3f, 0.2f, 1}});
@@ -58,11 +56,20 @@ public:
     }
 
     void draw(Engine& engine, float) override {
-        engine.style = styles_.at(only_ >= 0 ? size_t(only_) : size_t(frame_ / 7) % styles_.size());
-        engine.camera.yaw = 0.3f;
+        style = styles_.at(only_ >= 0 ? size_t(only_) : size_t(frame_ / 7) % styles_.size());
+        camera.yaw = 0.3f;
         engine.ui.text("Text", {Anchor::Top, {0, 20}}, {.size = 40});
         ++frame_;
     }
 };
 
-MIST_GAME(Styles)
+class StylesGame : public Game {
+public:
+    void configure(Config& config) override { config.title = "Styles"; }
+    void init(Engine& engine) override {
+        engine.load_font("DejaVuSans.ttf");
+        engine.go_to<Styles>();
+    }
+};
+
+MIST_GAME(StylesGame)

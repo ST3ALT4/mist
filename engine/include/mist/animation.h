@@ -47,7 +47,4 @@ struct Animation {
 // so games keep the last answer while a character stands still.
 int facing_view(vec3 direction, float camera_yaw, int count);
 
-// The engine calls this after each Game::update and collision step.
-void animate(World& world, float dt);
-
 } // namespace mist

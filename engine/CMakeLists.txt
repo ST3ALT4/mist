@@ -34,18 +34,22 @@ add_library(mist STATIC
   src/collision.cpp
   src/components.cpp
   src/effect_pass.cpp
+  src/engine.cpp
   src/gltf.cpp
   src/glyph_atlas.cpp
   src/gpu.cpp
   src/input.cpp
+  src/library.cpp
   src/light_math.cpp
   src/lighting.cpp
+  src/log.cpp
   src/mesh_pass.cpp
   src/miniaudio_impl.cpp
   src/overlay_pass.cpp
   src/pipeline.cpp
   src/pointers.cpp
   src/renderer.cpp
+  src/scene.cpp
   src/settings.cpp
   src/settings_buffer.cpp
   src/shader_watch.cpp

@@ -64,7 +64,8 @@ Renderer::Plan Renderer::make_plan(const Style& style, float time) {
     plan.background = style.background;
     plan.surface = style.surface.id;
     plan.surface_settings = shaders_.add_settings(style.surface, style.settings);
-    for (const Effect& e : style.effects) plan.steps.push_back({e.shader.id, shaders_.add_settings(e.shader, e.settings)});
+    for (const Effect& e : style.effects)
+        if (e.shader.id) plan.steps.push_back({e.shader.id, shaders_.add_settings(e.shader, e.settings)});
 
     // Enlarged by a whole number, so that all pixels are equally large. The last row and
     // column may then be cut by the edge of the screen.

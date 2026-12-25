@@ -1,6 +1,8 @@
 #include <mist/audio.h>
 
 #include "audio_output.h"
+#include "log.h"
+#include "slots.h"
 
 #include <miniaudio.h>
 
@@ -86,6 +88,7 @@ struct Node {
 };
 
 struct Playing : Node {
+    std::shared_ptr<const Samples> samples; // may be unloaded meanwhile
     ma_audio_buffer_ref source{};
     bool in_world = false;
     vec3 position{0};
@@ -101,6 +104,7 @@ struct Playing : Node {
 
 struct Track : Node {
     Music music;
+    std::shared_ptr<const std::vector<uint8_t>> file;
     ma_decoder decoder{}; // only touched by the mixing thread once attached
     bool has_decoder = false;
     float level = 0; // 0 to 1, how far it is faded in
@@ -142,11 +146,10 @@ struct Decoder {
 } // namespace
 
 struct Audio::Impl {
-    ReadFile read_file;
     ma_engine engine{};
     ma_sound_group master{}, effects{}, music{};
-    std::vector<std::unique_ptr<const Samples>> sounds;
-    std::vector<std::unique_ptr<const std::vector<uint8_t>>> pieces; // of music, as in their files
+    Slots<std::shared_ptr<const Samples>> sounds;
+    Slots<std::shared_ptr<const std::vector<uint8_t>>> pieces; // of music, as in their files
 
     struct Slot {
         std::unique_ptr<Playing> playing;
@@ -162,7 +165,7 @@ struct Audio::Impl {
 
     std::unique_ptr<AudioOutput> output; // last, so that nothing mixes while the rest is destroyed
 
-    explicit Impl(ReadFile read) : read_file(std::move(read)) {
+    Impl() {
         ma_engine_config config = ma_engine_config_init();
         config.noDevice = true; // AudioOutput has it
         config.channels = kChannels;
@@ -276,7 +279,11 @@ struct Audio::Impl {
     static float gain(const Playing& p) { return clean(p.volume, 0, kMaxVolume) * p.even; }
 
     Voice start(Sound sound, bool in_world, vec3 at, const PlayOptions& o, bool from_entity) {
-        if (sound.id >= sounds.size()) return {};
+        const std::shared_ptr<const Samples>* loaded = sounds.find(sound.id);
+        if (!loaded) {
+            if (sound.id) warn_once("a sound that is no longer loaded was to be played");
+            return {};
+        }
         size_t index = 0;
         while (index < slots.size() && slots[index].playing) ++index;
         if (index == slots.size()) {
@@ -292,8 +299,9 @@ struct Audio::Impl {
             retire(release(slots[index]), kDeclick);
         }
 
-        const Samples& samples = *sounds[sound.id];
+        const Samples& samples = **loaded;
         auto p = std::make_unique<Playing>();
+        p->samples = *loaded;
         ma_audio_buffer_ref_init(ma_format_s16, samples.channels, samples.pcm.data(), samples.frames, &p->source);
         p->source.sampleRate = samples.rate;
         // Loops of entities begin anywhere, or a row of the same torches would sound as one loud one.
@@ -348,8 +356,9 @@ struct Audio::Impl {
     // ---- music
 
     void add_track(Music which, float level, float change, bool loop) {
-        const std::vector<uint8_t>& bytes = *pieces[which.id];
         auto t = std::make_unique<Track>();
+        t->file = *pieces.find(which.id);
+        const std::vector<uint8_t>& bytes = *t->file;
         t->music = which;
         t->level = level;
         t->change = change;
@@ -416,11 +425,10 @@ struct Audio::Impl {
     }
 };
 
-Audio::Audio(ReadFile read_file) : impl_(std::make_unique<Impl>(std::move(read_file))) {}
+Audio::Audio() : impl_(std::make_unique<Impl>()) {}
 Audio::~Audio() = default;
 
-Sound Audio::load_sound(const std::string& path) {
-    const std::vector<uint8_t> file = impl_->read_file(path);
+Sound Audio::load_sound(const std::vector<uint8_t>& file, const std::string& path) {
     const std::string name = "cannot load sound '" + path + "'";
     Decoder d(file, name, ma_format_s16);
     auto samples = std::make_unique<Samples>();
@@ -435,20 +443,36 @@ Sound Audio::load_sound(const std::string& path) {
     if (samples->frames == 0) throw std::runtime_error(name + ": there is no sound in it");
     samples->pcm.resize(samples->frames * d.channels);
     samples->pcm.shrink_to_fit();
-    impl_->sounds.push_back(std::move(samples));
-    return {uint32_t(impl_->sounds.size() - 1)};
+    return {impl_->sounds.add(std::move(samples))};
 }
 
-Music Audio::load_music(const std::string& path) {
-    auto file = std::make_unique<const std::vector<uint8_t>>(impl_->read_file(path));
+Music Audio::load_music(std::vector<uint8_t> bytes, const std::string& path) {
+    auto file = std::make_shared<const std::vector<uint8_t>>(std::move(bytes));
     const std::string name = "cannot load music '" + path + "'";
     Decoder d(*file, name, ma_format_f32);
     float frame[kChannels];
     ma_uint64 read = 0;
     ma_decoder_read_pcm_frames(&d.decoder, frame, 1, &read);
     if (read == 0) throw std::runtime_error(name + ": there is no sound in it");
-    impl_->pieces.push_back(std::move(file));
-    return {uint32_t(impl_->pieces.size() - 1)};
+    return {impl_->pieces.add(std::move(file))};
+}
+
+void Audio::unload(Sound sound) { impl_->sounds.take(sound.id); }
+
+void Audio::unload(Music which) {
+    if (which.id && music() == which) stop_music();
+    impl_->pieces.take(which.id);
+}
+
+void Audio::end_scene() {
+    for (Impl::Slot& slot : impl_->slots) {
+        if (!slot.playing) continue;
+        const Playing& p = *slot.playing;
+        if (p.in_world || p.paused || p.held || ma_sound_is_looping(&p.sound))
+            impl_->retire(impl_->release(slot), kDeclick);
+    }
+    impl_->emitters.clear(); // the next world has entities of the same numbers
+    impl_->effects_held = false;
 }
 
 Voice Audio::play(Sound sound, const PlayOptions& options) { return impl_->start(sound, false, {}, options, false); }
@@ -500,7 +524,8 @@ void Audio::resume_effects() {
 
 void Audio::play_music(Music music, float fade_seconds, bool loop) {
     Impl& i = *impl_;
-    if (music.id >= i.pieces.size()) {
+    if (!i.pieces.find(music.id)) {
+        if (music.id) warn_once("music that is no longer loaded was to be played");
         stop_music(fade_seconds);
         return;
     }

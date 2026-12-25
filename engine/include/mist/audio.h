@@ -5,7 +5,6 @@
 #include <mist/components.h>
 
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -13,14 +12,14 @@
 
 namespace mist {
 
-// Handle to a short sound, from Audio::load_sound. The default handle plays nothing.
+// Handle to a short sound, from Engine::load_sound. The default handle plays nothing.
 struct Sound {
-    uint32_t id = UINT32_MAX;
+    uint32_t id = 0;
 };
 
-// Handle to a piece of music, from Audio::load_music. The default handle is no music.
+// Handle to a piece of music, from Engine::load_music. The default handle is no music.
 struct Music {
-    uint32_t id = UINT32_MAX;
+    uint32_t id = 0;
     bool operator==(const Music&) const = default;
 };
 
@@ -74,13 +73,9 @@ public:
     // does: the camera itself stands so far back that everything would be quiet.
     std::optional<Listener> listener;
 
-    // Loads a WAV, MP3 or FLAC file, relative to the game's assets/ directory, and decodes
-    // all of it. Mono is best for sounds in the world.
-    Sound load_sound(const std::string& path);
-    // The same for long pieces, which are kept compressed and decoded while they play.
-    // MP3 can leave a short gap where it loops; WAV and FLAC do not.
-    Music load_music(const std::string& path);
-
+    // When a scene ends, its sounds in the world and all that loop stop. Others, such as
+    // the click of the button that ended it, are heard to their end. Music that only this
+    // scene had loaded fades out.
     Voice play(Sound sound, const PlayOptions& options = {});
     Voice play_at(Sound sound, vec3 position, const PlayOptions& options = {});
 
@@ -106,17 +101,22 @@ public:
     void resume_music(); // so does play_music
     Music music() const; // the current one, if any; not one that is fading out
 
-    using ReadFile = std::function<std::vector<uint8_t>(const std::string& path)>;
-    explicit Audio(ReadFile read_file);
+    Audio();
     ~Audio();
 
-    // The engine calls these.
+private:
+    friend struct Internal;
+    // The engine calls these. `name` is only used in errors.
+    Sound load_sound(const std::vector<uint8_t>& file, const std::string& name);
+    Music load_music(std::vector<uint8_t> file, const std::string& name);
+    void unload(Sound sound);
+    void unload(Music music);
     void start(const AudioSettings& settings);
-    void step(World& world, const Listener& camera); // after each Game::update
-    void suspend();                                  // silent, and time stands still
+    void step(World& world, const Listener& camera); // after each Scene::update
+    void end_scene();
+    void suspend(); // silent, and time stands still
     void resume();
 
-private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

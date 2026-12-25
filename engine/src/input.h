@@ -11,7 +11,7 @@ void handle_input(Engine& engine, SDL_Window* window, const SDL_Event& event);
 // Ends every press, touch and key, as if nothing were held.
 void release_input(Engine& engine);
 
-// Around each Game::update.
+// Around each Scene::update.
 void begin_update(Engine& engine);
 void end_update(Engine& engine);
 

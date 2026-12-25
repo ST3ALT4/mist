@@ -319,7 +319,11 @@ TEST(mesh_wrong_uses_are_refused) {
     const Model box = l.model(box_corners(vec3(1)));
     CHECK(refused([&] { l.c.overlap({}, Collider::mesh(box)); }));
     const Entity e = l.w.create(Transform{}, Collider::mesh({}));
-    CHECK(refused([&] { l.step(); })); // no such model
+    l.step(); // no model: not solid
+    CHECK(!l.c.raycast({0, 5, 0}, {0, -1, 0}, 10));
+    l.w.add(e, Collider::mesh({1000}));
+    l.step(); // one that is not loaded is only warned about
+    CHECK(!l.c.raycast({0, 5, 0}, {0, -1, 0}, 10));
     Collider c = Collider::mesh(box);
     c.trigger = true;
     l.w.add(e, c);

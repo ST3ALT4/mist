@@ -1,5 +1,7 @@
 #include "textures.h"
 
+#include "log.h"
+
 #include <cstring>
 #include <stdexcept>
 
@@ -24,24 +26,37 @@ Textures::Textures(Gpu& gpu) : gpu_(gpu) {
     check(vkCreateDescriptorSetLayout(gpu_.device, &set, nullptr, &layout_), "vkCreateDescriptorSetLayout");
 
     const uint8_t white[4] = {255, 255, 255, 255};
-    create(1, 1, white, Filter::Nearest); // id 0, the default Texture
+    white_ = create(1, 1, white, Filter::Nearest);
 }
 
 Textures::~Textures() {
-    for (Entry& e : entries_) gpu_.destroy(e.image);
+    entries_.each([&](Entry& e) { gpu_.destroy(e.image); });
     for (VkDescriptorPool pool : pools_) vkDestroyDescriptorPool(gpu_.device, pool, nullptr);
     vkDestroyDescriptorSetLayout(gpu_.device, layout_, nullptr);
     for (VkSampler s : samplers_) vkDestroySampler(gpu_.device, s, nullptr);
 }
 
 VkDescriptorSet Textures::set(Texture texture) const {
-    if (texture.id >= entries_.size()) throw std::runtime_error("invalid texture handle");
-    return entries_[texture.id].set;
+    if (const Entry* e = entries_.find(texture.id)) return e->set;
+    if (texture.id) warn_once("a texture that is no longer loaded was to be drawn");
+    return entries_.find(white_.id)->set;
+}
+
+void Textures::destroy(Texture texture) {
+    if (std::optional<Entry> e = entries_.take(texture.id)) {
+        gpu_.destroy(e->image);
+        free_sets_.push_back(e->set);
+    }
 }
 
 VkDescriptorSet Textures::allocate_set() {
     constexpr uint32_t kSetsPerPool = 256;
-    if (entries_.size() % kSetsPerPool == 0) {
+    if (!free_sets_.empty()) {
+        const VkDescriptorSet set = free_sets_.back();
+        free_sets_.pop_back();
+        return set;
+    }
+    if (sets_++ % kSetsPerPool == 0) {
         const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kSetsPerPool};
         VkDescriptorPoolCreateInfo info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         info.maxSets = kSetsPerPool;
@@ -97,8 +112,7 @@ Texture Textures::create(int width, int height, const uint8_t* rgba, Filter filt
     write.pImageInfo = &image;
     vkUpdateDescriptorSets(gpu_.device, 1, &write, 0, nullptr);
 
-    entries_.push_back(texture);
-    return Texture{uint32_t(entries_.size() - 1)};
+    return Texture{entries_.add(texture)};
 }
 
 } // namespace mist

@@ -1,5 +1,6 @@
 #include <mist/animation.h>
 
+#include "internal.h"
 #include "test.h"
 
 #include <glm/gtc/constants.hpp>

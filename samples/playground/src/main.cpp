@@ -46,7 +46,7 @@ struct Sparkle {};
 
 } // namespace
 
-class Playground : public Game {
+class Playground : public Scene {
     Texture stone_;
     // By view: front, side, back.
     std::array<Clip, 3> idle_, walk_, jump_;
@@ -62,7 +62,7 @@ class Playground : public Game {
     size_t waypoint_ = 0;
 
     // A solid box with a sprite on each side that can be seen, so what is seen is what is solid.
-    Entity add_box(World& world, const Transform& at, vec3 size, vec4 color) {
+    Entity add_box(const Transform& at, vec3 size, vec4 color) {
         const Entity box = world.create(at, Collider{.size = size});
         const vec3 x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
         struct Side {
@@ -85,27 +85,24 @@ class Playground : public Game {
     }
 
     // By two opposite corners.
-    Entity add_box(World& world, vec3 min, vec3 max, vec4 color) {
-        return add_box(world, Transform{.position = (min + max) * 0.5f}, max - min, color);
+    Entity add_box(vec3 min, vec3 max, vec4 color) {
+        return add_box(Transform{.position = (min + max) * 0.5f}, max - min, color);
     }
 
     static Transform place(const Transform& box, const Face& face) {
         return {.position = box.position + box.rotation * face.offset, .rotation = box.rotation * face.rotation};
     }
 
-    void add_gem(World& world, vec3 at) {
+    void add_gem(vec3 at) {
         world.create(Transform{.position = at}, Gem{}, Sprite{.size = {0.6f, 0.6f}}, Animation{.clip = &gem_},
                      Collider{.size = vec3(0.6f), .offset = {0, 0.3f, 0}, .mask = kHeroLayer, .trigger = true});
     }
 
 public:
-    void configure(Config& config) override { config.title = "Playground"; }
-
     void init(Engine& engine) override {
-        engine.load_font("DejaVuSans.ttf");
         engine.controls.action_label = "Jump";
-        stone_ = engine.load_texture("block.png");
-        const Texture hero = engine.load_texture("hero.png"), items = engine.load_texture("items.png");
+        stone_ = load_texture("block.png");
+        const Texture hero = load_texture("hero.png"), items = load_texture("items.png");
         for (int view = 0; view < 3; ++view) { // a row each: 2 frames of idling, 4 of walking, 1 of jumping
             const int row = view * 7;
             idle_[size_t(view)] = {hero, grid_frames(7, 3, row, 2), 2};
@@ -115,52 +112,51 @@ public:
         gem_ = {items, grid_frames(6, 2, 0, 6), 10};
         sparkle_ = {items, grid_frames(6, 2, 6, 6), 15, false};
 
-        step_sound_ = engine.audio.load_sound("step.wav");
-        jump_sound_ = engine.audio.load_sound("jump.wav");
-        land_sound_ = engine.audio.load_sound("land.wav");
-        gem_sound_ = engine.audio.load_sound("gem.wav");
+        step_sound_ = load_sound("step.wav");
+        jump_sound_ = load_sound("jump.wav");
+        land_sound_ = load_sound("land.wav");
+        gem_sound_ = load_sound("gem.wav");
 
-        World& world = engine.world;
         world.create(Transform{}, Collider{.size = {24, 1, 16}, .offset = {0, -0.5f, 0}},
                      Sprite{.texture = stone_, .size = {24, 16}, .color = kFloor, .uv = {0, 0, 24, 16},
                             .pivot = {0.5f, 0.5f}, .facing = Facing::Ground});
-        add_box(world, {-12, 0, -8}, {12, 3, -7.5f}, kStone);
-        add_box(world, {-12, 0, -7.5f}, {-11.5f, 1, 8}, kStone);
-        add_box(world, {11.5f, 0, -7.5f}, {12, 1, 8}, kStone);
+        add_box({-12, 0, -8}, {12, 3, -7.5f}, kStone);
+        add_box({-12, 0, -7.5f}, {-11.5f, 1, 8}, kStone);
+        add_box({11.5f, 0, -7.5f}, {12, 1, 8}, kStone);
 
         // A ramp up to a platform on the left.
-        add_box(world, {-9, 0, -7.5f}, {-5, 1.5f, -3}, kStone);
+        add_box({-9, 0, -7.5f}, {-5, 1.5f, -3}, kStone);
         const vec3 top(-5, 1.5f, -4), bottom(-2, 0, -4);
         const quat slope = glm::angleAxis(-std::atan2(top.y, bottom.x - top.x), vec3(0, 0, 1));
-        add_box(world, Transform{.position = (top + bottom) * 0.5f - slope * vec3(0, 0.15f, 0), .rotation = slope},
+        add_box(Transform{.position = (top + bottom) * 0.5f - slope * vec3(0, 0.15f, 0), .rotation = slope},
                 {glm::distance(top, bottom), 0.3f, 2}, kWood);
 
         // Steps up to one on the right.
-        add_box(world, {5, 0, -7.5f}, {9, 1.5f, -3}, kStone);
+        add_box({5, 0, -7.5f}, {9, 1.5f, -3}, kStone);
         for (int i = 0; i < 4; ++i) {
             const float x = 2.6f + 0.6f * float(i);
-            add_box(world, {x, 0, -5}, {x + 0.6f, 0.3f * float(i + 1), -3}, kWood);
+            add_box({x, 0, -5}, {x + 0.6f, 0.3f * float(i + 1), -3}, kWood);
         }
 
         // A roof too low to jump under.
-        add_box(world, {-2, 1.8f, 2.4f}, {2, 2.1f, 3.4f}, kWood);
-        for (const float x : {-2.0f, 1.7f}) add_box(world, {x, 0, 2.4f}, {x + 0.3f, 1.8f, 2.7f}, kWood);
+        add_box({-2, 1.8f, 2.4f}, {2, 2.1f, 3.4f}, kWood);
+        for (const float x : {-2.0f, 1.7f}) add_box({x, 0, 2.4f}, {x + 0.3f, 1.8f, 2.7f}, kWood);
 
-        const Entity lift = add_box(world, {-5, 1.2f, -7}, {-3, 1.5f, -5.2f}, kMetal);
+        const Entity lift = add_box({-5, 1.2f, -7}, {-3, 1.5f, -5.2f}, kMetal);
         world.add(lift, Lift{{-3.95f, 1.35f, -6.1f}, {3.95f, 1.35f, -6.1f}});
 
         for (const vec3 at : {vec3(0, 0, 3), vec3(-7, 1.5f, -4), vec3(7, 1.5f, -4), vec3(0, 1.7f, -6.1f), vec3(7, 0, 0),
                               vec3(-7, 0, 2)})
-            add_gem(world, at);
+            add_gem(at);
 
         hero_ = world.create(Transform{.position = kStart}, Sprite{.size = {1.2f, 1.6f}}, Animation{}, Character{},
                              Collider::capsule(0.6f, 1.5f));
         world.get<Collider>(hero_).layer = kHeroLayer;
-        engine.camera.distance = 16;
+        camera.distance = 16;
     }
 
     // Where to go, as if it came from the stick.
-    void tour(World& world, vec2& move, bool& jump) {
+    void tour(vec2& move, bool& jump) {
         const vec3 at = world.get<Transform>(hero_).position;
         const Waypoint& next = kTour[waypoint_];
         const vec2 way(next.x - at.x, at.z - next.z);
@@ -183,12 +179,11 @@ public:
     }
 
     void update(Engine& engine) override {
-        World& world = engine.world;
         const Input& input = engine.input;
         time_ += dt;
 
         // Results of the last update first: the engine has just found what is inside the triggers.
-        for (const Touch& touch : engine.collision.touches()) {
+        for (const Touch& touch : collision.touches()) {
             if (!world.has<Gem>(touch.trigger)) continue;
             const Transform at = world.get<Transform>(touch.trigger);
             world.destroy(touch.trigger);
@@ -209,13 +204,11 @@ public:
 
         vec2 move = input.move;
         bool jump = input.action;
-        engine.camera.yaw += float(input.down(SDL_SCANCODE_E) - input.down(SDL_SCANCODE_Q)) * 1.5f * dt;
-        if (move != vec2(0) || jump || engine.camera.yaw != 0) touring_ = false;
-        if (touring_) tour(world, move, jump);
+        camera.yaw += float(input.down(SDL_SCANCODE_E) - input.down(SDL_SCANCODE_Q)) * 1.5f * dt;
+        if (move != vec2(0) || jump || camera.yaw != 0) touring_ = false;
+        if (touring_) tour(move, jump);
 
-        const float yaw = engine.camera.yaw;
-        const vec3 right(std::cos(yaw), 0, -std::sin(yaw)), away(-std::sin(yaw), 0, -std::cos(yaw));
-        const vec3 direction = right * move.x + away * move.y;
+        const vec3 direction = camera.on_ground(move);
         Character& hero = world.get<Character>(hero_);
         hero.velocity.x = direction.x * 4;
         hero.velocity.z = direction.z * 4;
@@ -226,7 +219,7 @@ public:
             engine.audio.play(jump_sound_, {.volume = 0.6f});
         }
 
-        if (move != vec2(0)) view_ = facing_view(direction, yaw, 4);
+        if (move != vec2(0)) view_ = facing_view(direction, camera.yaw, 4);
         const size_t row = view_ == 3 ? 1 : size_t(view_); // the left view is the right one mirrored
         animation.mirror = view_ == 3;
         animation.play(!hero.grounded ? jump_[row] : move != vec2(0) ? walk_[row] : idle_[row]);
@@ -240,11 +233,20 @@ public:
     }
 
     void draw(Engine& engine, float alpha) override {
-        const vec3 hero = interpolated(engine.world, hero_, alpha).position;
-        engine.camera.target = hero + vec3(0, 0.8f, 0);
+        const vec3 hero = interpolated(world, hero_, alpha).position;
+        camera.target = hero + vec3(0, 0.8f, 0);
         engine.ui.image(gem_.texture, {Anchor::TopLeft, {20, 16}}, {52, 52}, {.uv = gem_.frames[0]});
         engine.ui.text(std::to_string(gems_), {Anchor::TopLeft, {80, 22}}, {.size = 34, .outline = 2.5f});
     }
 };
 
-MIST_GAME(Playground)
+class PlaygroundGame : public Game {
+public:
+    void configure(Config& config) override { config.title = "Playground"; }
+    void init(Engine& engine) override {
+        engine.load_font("DejaVuSans.ttf");
+        engine.go_to<Playground>();
+    }
+};
+
+MIST_GAME(PlaygroundGame)

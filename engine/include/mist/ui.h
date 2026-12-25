@@ -1,5 +1,5 @@
 // Text, images and buttons on top of the scene. There are no widgets to keep: a game draws
-// what it wants to see in every Game::draw, in order, later things over earlier ones.
+// what it wants to see in every Scene::draw, in order, later things over earlier ones.
 //
 // Sizes are in UI units. The screen is 720 units high whatever its pixels, more in windows
 // narrower than 4:3, so that things are as large on a phone as in a 1280x720 window.
@@ -70,7 +70,7 @@ public:
     // True once for each click: pressed on the button and let go on it. Sliding off cancels.
     // Touches meet the buttons as last shown, before the next update, so that what lands on
     // a button never reaches the game. Clicks wait here until asked for, so call this from
-    // Game::draw, which runs exactly once per frame, and not from Game::update.
+    // Scene::draw, which runs exactly once per frame, and not from Scene::update.
     bool button(std::string_view label, const Place& place, vec2 size, const ButtonStyle& style = {});
 
     // The size that text() takes up, without the outline.
@@ -84,10 +84,10 @@ public:
 
     Ui();
     ~Ui();
-    struct Impl;
-    Impl& impl() { return *impl_; } // for the engine
 
 private:
+    friend struct Internal;
+    struct Impl;
     std::unique_ptr<Impl> impl_;
 };
 

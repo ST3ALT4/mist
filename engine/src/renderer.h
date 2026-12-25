@@ -41,6 +41,9 @@ public:
     SurfaceShader load_surface(const std::string& name) { return shaders_.load_surface(name); }
     EffectShader load_effect(const std::string& name) { return shaders_.load_effect(name); }
     void reload_shaders() { shaders_.reload(); }
+    void destroy(Texture texture) { textures_.destroy(texture); }
+    void destroy(Model model) { meshes_.destroy(model); }
+    void wait() { vkDeviceWaitIdle(gpu_.device); } // for the GPU to finish; destroying things needs it
     Model create_model(const ModelData& data) { return meshes_.create(data); }
     void submit(const Transform& transform, const Sprite& sprite) { sprites_.submit(transform, sprite); }
     void submit(const Transform& transform, const Mesh& mesh) { meshes_.submit(transform, mesh); }

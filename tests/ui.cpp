@@ -1,4 +1,4 @@
-#include "ui.h"
+#include "internal.h"
 
 #include "test.h"
 
@@ -19,24 +19,24 @@ struct Player {
     Ui ui;
     Input input;
     TouchControls controls;
-    Pointers& pointers = ui.impl().pointers;
+    Pointers& pointers = Internal::of(ui).pointers;
     int updates_with_action = 0;
 
     Player() {
         std::ifstream in(FONT_FILE, std::ios::binary);
-        ui.impl().fonts.load({std::istreambuf_iterator<char>(in), {}}, "DejaVuSans.ttf");
+        Internal::of(ui).fonts.load({std::istreambuf_iterator<char>(in), {}}, "DejaVuSans.ttf");
         input.touch = true;
-        ui.impl().begin_frame({1280, 720}, {vec2(0), vec2(1280, 720)}, 1);
+        Internal::of(ui).begin_frame({1280, 720}, {vec2(0), vec2(1280, 720)}, 1);
     }
 
-    void down(uint64_t id, vec2 at) { pointers.down(id, at, ui.impl().screen, controls, input); }
-    void move(uint64_t id, vec2 at) { pointers.move(id, at, ui.impl().screen, input); }
+    void down(uint64_t id, vec2 at) { pointers.down(id, at, Internal::of(ui).screen, controls, input); }
+    void move(uint64_t id, vec2 at) { pointers.move(id, at, Internal::of(ui).screen, input); }
     void up(uint64_t id) { pointers.up(id, input); }
     vec2 stick() { return pointers.stick(controls); }
 
     template <class Draw>
     void frame(int updates, Draw&& draw) {
-        ui.impl().begin_frame({1280, 720}, {vec2(0), vec2(1280, 720)}, 1);
+        Internal::of(ui).begin_frame({1280, 720}, {vec2(0), vec2(1280, 720)}, 1);
         for (int i = 0; i < updates; ++i) {
             pointers.apply(controls);
             updates_with_action += input.action;
@@ -44,7 +44,7 @@ struct Player {
             Pointers::end_update(input);
         }
         draw(ui);
-        ui.impl().end_frame(controls, input.touch);
+        Internal::of(ui).end_frame(controls, input.touch);
     }
 };
 
@@ -224,7 +224,7 @@ TEST(two_fingers_on_the_stick_and_the_action_button) {
     Player p;
     auto draw = [](Ui&) {};
     p.frame(1, draw);
-    const vec2 action = action_rect(p.ui.impl().screen, p.controls).center();
+    const vec2 action = action_rect(Internal::of(p.ui).screen, p.controls).center();
     p.down(1, kStick);
     CHECK(p.stick() == vec2(0));
     p.move(1, kStick + vec2(0, -42.5f)); // half way up
@@ -286,7 +286,7 @@ TEST(turning_the_controls_off_lets_go) {
     CHECK(p.stick() == vec2(0)); // the thumb must be put down again
     p.up(1);
     p.controls.stick = p.controls.action = false;
-    p.down(1, action_rect(p.ui.impl().screen, p.controls).center());
+    p.down(1, action_rect(Internal::of(p.ui).screen, p.controls).center());
     CHECK(!p.input.action && p.input.pointers.size() == 1); // now it is the game's
 }
 
@@ -295,7 +295,7 @@ TEST(controls_show_for_touch_only) {
     auto draw = [](Ui&) {};
     auto shown = [&] {
         p.frame(1, draw);
-        return !p.ui.impl().items.empty();
+        return !Internal::of(p.ui).items.empty();
     };
     CHECK(shown());
     p.down(1, kStick);
@@ -338,7 +338,7 @@ TEST(buttons_look_hovered_and_pressed) {
     Clicker button;
     auto color = [&] {
         p.frame(1, button);
-        return p.ui.impl().items.at(0).color;
+        return Internal::of(p.ui).items.at(0).color;
     };
     p.input.touch = false;
     color();
@@ -356,7 +356,7 @@ TEST(buttons_look_hovered_and_pressed) {
 
 TEST(text_lands_on_whole_pixels_at_the_size_it_is_shown) {
     Player p;
-    Ui::Impl& ui = p.ui.impl();
+    auto& ui = Internal::of(p.ui);
     ui.begin_frame({2392, 1080}, {vec2(0), vec2(2392, 1080)}, 1);
     p.ui.text("Hi there", {Anchor::Center, {0.3f, 0.7f}}, {.size = 20, .outline = 2});
     CHECK(ui.items.size() == 14); // 7 letters, and their outlines first

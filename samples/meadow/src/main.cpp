@@ -17,7 +17,7 @@ struct Coin {
     vec3 home;
 };
 
-class Meadow : public Game {
+class Meadow : public Scene {
     Entity hero_;
     std::mt19937 rng_{7};
     float velocity_y_ = 0;
@@ -32,7 +32,7 @@ class Meadow : public Game {
     }
 
     // Puts the hero back in the middle and scatters the coins anew.
-    void start(World& world) {
+    void start() {
         world.get<Transform>(hero_).position = vec3(0);
         world.remove<Previous>(hero_); // it did not walk there
         velocity_y_ = 0;
@@ -44,18 +44,14 @@ class Meadow : public Game {
     }
 
 public:
-    void configure(Config& config) override { config.title = "Meadow"; }
-
     void init(Engine& engine) override {
-        World& world = engine.world;
-        const Texture tree = engine.load_texture("tree.png");
-        coin_ = engine.load_texture("coin.png");
-        engine.load_font("DejaVuSans.ttf");
+        const Texture tree = load_texture("tree.png");
+        coin_ = load_texture("coin.png");
         engine.controls.action_label = "Jump";
-        engine.camera.distance = 15.0f;
+        camera.distance = 15.0f;
 
         const float size = kHalfSize * 2 + 2;
-        world.create(Transform{}, Sprite{.texture = engine.load_texture("grass.png"),
+        world.create(Transform{}, Sprite{.texture = load_texture("grass.png"),
                                          .size = {size, size},
                                          .uv = {0, 0, size / 2, size / 2},
                                          .pivot = {0.5f, 0.5f},
@@ -69,12 +65,11 @@ public:
             world.create(Transform{.position = p, .scale = vec3(s)}, Sprite{.texture = tree, .size = {2, 3}});
             ++planted;
         }
-        hero_ = world.create(Transform{}, Sprite{.texture = engine.load_texture("hero.png"), .size = {1, 1.5f}});
-        start(world);
+        hero_ = world.create(Transform{}, Sprite{.texture = load_texture("hero.png"), .size = {1, 1.5f}});
+        start();
     }
 
     void update(Engine& engine) override {
-        World& world = engine.world;
         time_ += dt;
 
         vec3& position = world.get<Transform>(hero_).position;
@@ -102,8 +97,8 @@ public:
     }
 
     void draw(Engine& engine, float alpha) override {
-        const vec3 hero = interpolated(engine.world, hero_, alpha).position;
-        engine.camera.target = {hero.x, 0.8f, hero.z};
+        const vec3 hero = interpolated(world, hero_, alpha).position;
+        camera.target = {hero.x, 0.8f, hero.z};
 
         Ui& ui = engine.ui;
         ui.image(coin_, {Anchor::TopLeft, {24, 20}}, {44, 44});
@@ -118,9 +113,18 @@ public:
         if (collected_ == kCoins) {
             ui.panel(Anchor::Center, {520, 260});
             ui.text("You found them all!", {Anchor::Center, {0, -55}}, {.size = 42});
-            if (ui.button("Play again", {Anchor::Center, {0, 55}}, {260, 80})) start(engine.world);
+            if (ui.button("Play again", {Anchor::Center, {0, 55}}, {260, 80})) start();
         }
     }
 };
 
-MIST_GAME(Meadow)
+class MeadowGame : public Game {
+public:
+    void configure(Config& config) override { config.title = "Meadow"; }
+    void init(Engine& engine) override {
+        engine.load_font("DejaVuSans.ttf");
+        engine.go_to<Meadow>();
+    }
+};
+
+MIST_GAME(MeadowGame)

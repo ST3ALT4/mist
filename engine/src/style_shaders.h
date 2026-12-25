@@ -29,6 +29,7 @@ public:
     uint32_t add_settings(SurfaceShader shader, const Settings& settings);
     uint32_t add_settings(EffectShader shader, const Settings& settings);
 
+    // Has the id that means none in a Style, so that no game can name it.
     static constexpr EffectShader kEnlarge{0};
 
 private:

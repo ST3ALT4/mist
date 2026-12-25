@@ -1,49 +1,19 @@
 #include "app.h"
 
-#include "assets.h"
-#include "audio_output.h"
-#include "gltf.h"
 #include "input.h"
+#include "internal.h"
 #include "renderer.h"
 #include "shader_watch.h"
-#include "ui.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace mist {
-
-Engine::Engine(Renderer& renderer) : audio(read_asset), renderer_(renderer) {}
-
-Texture Engine::load_texture(const std::string& path, Filter filter) {
-    const std::vector<uint8_t> file = read_asset(path);
-    const Pixels p = decode_png(file.data(), file.size(), path);
-    return renderer_.create_texture(p.width, p.height, p.rgba.data(), filter);
-}
-
-Model Engine::load_model(const std::string& path) {
-    ModelData data = load_gltf(path, read_asset);
-    const Model model = renderer_.create_model(data);
-    collision.add_model(model, std::move(data.solid));
-    return model;
-}
-
-SurfaceShader Engine::load_surface(const std::string& name) { return renderer_.load_surface(name); }
-EffectShader Engine::load_effect(const std::string& name) { return renderer_.load_effect(name); }
-
-Font Engine::load_font(const std::string& path) { return ui.impl().fonts.load(read_asset(path), path); }
-
-Texture Engine::create_texture(int width, int height, const uint8_t* rgba, Filter filter) {
-    return renderer_.create_texture(width, height, rgba, filter);
-}
-
-void Engine::draw(const Transform& transform, const Sprite& sprite) { renderer_.submit(transform, sprite); }
-void Engine::draw(const Transform& transform, const Mesh& mesh) { renderer_.submit(transform, mesh); }
-void Engine::draw(const Transform& transform, const PointLight& light) { renderer_.submit(transform, light); }
 
 namespace app {
 namespace {
@@ -110,13 +80,22 @@ Options parse(int argc, char** argv) {
 }
 
 void step(App& app) {
+    Internal::change_scene(*app.engine);
     begin_update(*app.engine);
-    World& world = app.engine->world;
+    Scene& scene = *Internal::of(*app.engine).scene;
+    World& world = scene.world;
+    bool& frozen = Internal::of(scene).frozen;
+    const bool was_frozen = std::exchange(frozen, false);
     world.each<Transform>([&](Entity e, Transform& t) { world.add(e, Previous{t}); });
-    app.game->update(*app.engine);
-    app.engine->collision.step(Game::dt);
-    animate(world, Game::dt);
-    app.engine->audio.step(world, {app.engine->camera.target, app.engine->camera.yaw});
+    scene.update(*app.engine);
+    Audio& audio = app.engine->audio;
+    if (frozen && !was_frozen) audio.pause_effects();
+    if (!frozen && was_frozen) audio.resume_effects();
+    if (!frozen) {
+        Internal::step(scene.collision, Scene::dt);
+        animate(world, Scene::dt);
+    }
+    Internal::step(audio, world, {scene.camera.target, scene.camera.yaw});
     // Cleared per update, not per frame, so a press is seen exactly once even
     // when a frame runs zero or several updates.
     end_update(*app.engine);
@@ -143,13 +122,14 @@ void start_audio(App& app) {
     settings.record = app.options.record;
     // Runs without a window are tests, and those should not make noise.
     if (std::string_view(SDL_GetCurrentVideoDriver()) != "offscreen") settings.device = AudioSettings::Device::Default;
-    app.engine->audio.start(settings);
+    Internal::start(app.engine->audio, settings);
 }
 
 void draw(App& app, float alpha) {
-    app.game->draw(*app.engine, alpha);
-    app.engine->ui.impl().end_frame(app.engine->controls, app.engine->input.touch);
-    World& world = app.engine->world;
+    Scene& scene = *Internal::of(*app.engine).scene;
+    scene.draw(*app.engine, alpha);
+    Internal::of(app.engine->ui).end_frame(app.engine->controls, app.engine->input.touch);
+    World& world = scene.world;
     world.each<Transform, Sprite>(
         [&](Entity e, Transform&, Sprite& s) { app.renderer->submit(interpolated(world, e, alpha), s); });
     world.each<Transform, Mesh>(
@@ -193,7 +173,7 @@ SDL_AppResult init(void** state, int argc, char** argv) {
         if (!app->window) throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
 
         app->renderer = std::make_unique<Renderer>(app->window, app->options.gpu);
-        app->engine = std::make_unique<Engine>(*app->renderer);
+        app->engine = Internal::make_engine(*app->renderer);
         start_audio(*app);
 #ifdef __ANDROID__
         app->engine->input.touch = true; // until a key or mouse is used
@@ -202,7 +182,8 @@ SDL_AppResult init(void** state, int argc, char** argv) {
 #endif
         begin_ui(*app->engine, app->window); // so that init can already measure text
         app->game->init(*app->engine);
-        app->engine->collision.refresh(); // so that the first update can already ask about the level
+        if (!Internal::of(*app->engine).next) throw std::logic_error("Game::init must go_to() the first scene");
+        Internal::change_scene(*app->engine);
         app->last_ns = SDL_GetTicksNS();
         return SDL_APP_CONTINUE;
     });
@@ -228,21 +209,22 @@ SDL_AppResult iterate(void* state) {
             step(app); // one update per frame makes these runs repeatable
         } else {
             app.accumulator += elapsed;
-            while (app.accumulator >= Game::dt) {
+            while (app.accumulator >= Scene::dt) {
                 step(app);
-                app.accumulator -= Game::dt;
+                app.accumulator -= Scene::dt;
             }
-            alpha = float(app.accumulator / Game::dt);
+            alpha = float(app.accumulator / Scene::dt);
         }
-        if (app.engine->quit_requested()) return SDL_APP_SUCCESS;
+        if (Internal::of(*app.engine).quit) return SDL_APP_SUCCESS;
 
         const bool last = app.options.frames && app.frame + 1 >= app.options.frames;
         if (last && !app.options.screenshot.empty()) app.renderer->capture(app.options.screenshot);
 
         draw(app, alpha);
-        const Ui::Impl& ui = app.engine->ui.impl();
-        const float time = float((double(app.updates) + alpha) * Game::dt);
-        if (!app.renderer->render({app.engine->camera, app.engine->sun, app.engine->style, time, ui.items, ui.fonts})) {
+        const auto& ui = Internal::of(app.engine->ui);
+        const Scene& scene = *Internal::of(*app.engine).scene;
+        const float time = float((double(app.updates) + alpha) * Scene::dt);
+        if (!app.renderer->render({scene.camera, scene.sun, scene.style, time, ui.items, ui.fonts})) {
             SDL_Delay(5);
             return SDL_APP_CONTINUE;
         }
@@ -252,9 +234,9 @@ SDL_AppResult iterate(void* state) {
 
         if (app.options.suspend_every && app.frame % app.options.suspend_every == 0) {
             app.renderer->suspend();
-            app.engine->audio.suspend();
+            Internal::suspend(app.engine->audio);
             app.renderer->resume();
-            app.engine->audio.resume();
+            Internal::resume(app.engine->audio);
         }
         return SDL_APP_CONTINUE;
     });
@@ -271,13 +253,13 @@ SDL_AppResult event(void* state, SDL_Event* e) {
             break;
         case SDL_EVENT_DID_ENTER_BACKGROUND:
             app.suspended = true;
-            if (app.engine) app.engine->audio.suspend();
+            if (app.engine) Internal::suspend(app.engine->audio);
             if (app.engine) release_input(*app.engine);
             if (app.renderer) app.renderer->suspend();
             break;
         case SDL_EVENT_DID_ENTER_FOREGROUND:
             if (app.suspended && app.renderer) app.renderer->resume();
-            if (app.suspended && app.engine) app.engine->audio.resume();
+            if (app.suspended && app.engine) Internal::resume(app.engine->audio);
             app.suspended = false;
             app.last_ns = SDL_GetTicksNS();
             break;
@@ -292,8 +274,9 @@ SDL_AppResult event(void* state, SDL_Event* e) {
 void quit(void* state) {
     App* app = static_cast<App*>(state);
     if (!app) return;
-    app->game.reset();
+    // Scenes may refer to what the game holds.
     app->engine.reset();
+    app->game.reset();
     app->renderer.reset();
     if (app->window) SDL_DestroyWindow(app->window);
     delete app;

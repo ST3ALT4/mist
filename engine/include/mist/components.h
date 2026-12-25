@@ -29,10 +29,14 @@ struct Previous {
     Transform transform;
 };
 
-// The transform to draw an entity with; see Game::draw for `alpha`.
+// The transform to draw an entity with; see Scene::draw for `alpha`.
 Transform interpolated(World& world, Entity entity, float alpha);
 
-// Handle to a GPU texture. The default handle is a plain white pixel.
+// How a texture looks when enlarged: with hard pixels, or smooth.
+enum class Filter { Nearest, Linear };
+
+// Handle to a picture, from Engine::load_texture. The default handle is none: what has it is
+// drawn in a plain colour.
 struct Texture {
     uint32_t id = 0;
 };

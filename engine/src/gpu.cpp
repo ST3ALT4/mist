@@ -269,7 +269,7 @@ Buffer Gpu::create_static_buffer(const void* data, VkDeviceSize size, VkBufferUs
 }
 
 Image Gpu::create_image(VkExtent2D extent, VkFormat format, VkImageUsageFlags usage, VkImageAspectFlags aspect,
-                        bool transient) {
+                        bool transient, VkComponentMapping swizzle) {
     VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     info.imageType = VK_IMAGE_TYPE_2D;
     info.format = format;
@@ -289,6 +289,7 @@ Image Gpu::create_image(VkExtent2D extent, VkFormat format, VkImageUsageFlags us
     view.image = image.handle;
     view.viewType = VK_IMAGE_VIEW_TYPE_2D;
     view.format = format;
+    view.components = swizzle;
     view.subresourceRange = {aspect, 0, 1, 0, 1};
     check(vkCreateImageView(device, &view, nullptr, &image.view), "vkCreateImageView");
     return image;

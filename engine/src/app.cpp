@@ -2,9 +2,12 @@
 
 #include "assets.h"
 #include "gltf.h"
+#include "input.h"
 #include "renderer.h"
+#include "ui.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
 #include <string_view>
@@ -19,6 +22,8 @@ Texture Engine::load_texture(const std::string& path, Filter filter) {
 }
 
 Model Engine::load_model(const std::string& path) { return renderer_.create_model(load_gltf(path, read_asset)); }
+
+Font Engine::load_font(const std::string& path) { return ui.impl().fonts.load(read_asset(path), path); }
 
 Texture Engine::create_texture(int width, int height, const uint8_t* rgba, Filter filter) {
     return renderer_.create_texture(width, height, rgba, filter);
@@ -38,6 +43,8 @@ struct Options {
     long suspend_every = 0; // act as if sent to the background and back every N frames
     std::string gpu;
     bool stats = false;     // log the frame rate every second
+    int width = 0, height = 0; // of the window, instead of the game's choice
+    bool touch = false;     // show the touch controls, and let the mouse act as a finger
 };
 
 struct App {
@@ -54,10 +61,6 @@ struct App {
 
     uint64_t stats_since = 0, stats_last = 0, stats_worst = 0; // for --stats
     int stats_frames = 0;
-
-    SDL_FingerID stick_finger = 0;
-    bool stick_active = false;
-    vec2 stick_start{0}, stick_now{0}; // in units of window height
 };
 
 Options parse(int argc, char** argv) {
@@ -80,53 +83,19 @@ Options parse(int argc, char** argv) {
         else if (arg == "--suspend-every") o.suspend_every = count();
         else if (arg == "--gpu") o.gpu = value();
         else if (arg == "--stats") o.stats = true;
+        else if (arg == "--touch") o.touch = true;
+        else if (arg == "--size") {
+            if (std::sscanf(value(), "%dx%d", &o.width, &o.height) != 2 || o.width <= 0 || o.height <= 0)
+                throw std::runtime_error("--size needs a size such as 1280x720");
+        }
         else throw std::runtime_error("unknown option " + std::string(arg));
     }
     if (!o.screenshot.empty() && !o.frames) o.frames = 60;
     return o;
 }
 
-void read_move(App& app) {
-    Input& in = app.engine->input;
-    auto axis = [&](SDL_Scancode a, SDL_Scancode a2, SDL_Scancode b, SDL_Scancode b2) {
-        return float(in.down(b) || in.down(b2)) - float(in.down(a) || in.down(a2));
-    };
-    vec2 move(axis(SDL_SCANCODE_A, SDL_SCANCODE_LEFT, SDL_SCANCODE_D, SDL_SCANCODE_RIGHT),
-              axis(SDL_SCANCODE_S, SDL_SCANCODE_DOWN, SDL_SCANCODE_W, SDL_SCANCODE_UP));
-    if (app.stick_active) {
-        constexpr float kRadius = 0.12f, kDeadZone = 0.1f;
-        vec2 d = (app.stick_now - app.stick_start) / kRadius;
-        d.y = -d.y;
-        if (glm::length(d) > kDeadZone) move += d;
-    }
-    const float len = glm::length(move);
-    in.move = len > 1.0f ? move / len : move;
-}
-
-void finger(App& app, const SDL_Event& e) {
-    const SDL_TouchFingerEvent& f = e.tfinger;
-    int w = 1, h = 1;
-    SDL_GetWindowSize(app.window, &w, &h);
-    const vec2 pos(f.x * float(w) / float(std::max(h, 1)), f.y);
-    const bool is_stick = app.stick_active && f.fingerID == app.stick_finger;
-
-    if (e.type == SDL_EVENT_FINGER_DOWN) {
-        if (f.x >= 0.5f) {
-            app.engine->input.action = true;
-        } else if (!app.stick_active) {
-            app.stick_active = true;
-            app.stick_finger = f.fingerID;
-            app.stick_start = app.stick_now = pos;
-        }
-    } else if (e.type == SDL_EVENT_FINGER_MOTION && is_stick) {
-        app.stick_now = pos;
-    } else if ((e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED) && is_stick) {
-        app.stick_active = false;
-    }
-}
-
 void step(App& app) {
-    read_move(app);
+    begin_update(*app.engine);
     World& world = app.engine->world;
     world.each<Transform>([&](Entity e, Transform& t) { world.add(e, Previous{t}); });
     app.game->update(*app.engine);
@@ -134,8 +103,7 @@ void step(App& app) {
     animate(world, Game::dt);
     // Cleared per update, not per frame, so a press is seen exactly once even
     // when a frame runs zero or several updates.
-    app.engine->input.action = false;
-    app.engine->input.pressed_.fill(false);
+    end_update(*app.engine);
 }
 
 void count_frame(App& app) {
@@ -155,6 +123,7 @@ void count_frame(App& app) {
 
 void draw(App& app, float alpha) {
     app.game->draw(*app.engine, alpha);
+    app.engine->ui.impl().end_frame(app.engine->controls, app.engine->input.touch);
     World& world = app.engine->world;
     world.each<Transform, Sprite>(
         [&](Entity e, Transform&, Sprite& s) { app.renderer->submit(interpolated(world, e, alpha), s); });
@@ -182,14 +151,15 @@ SDL_AppResult init(void** state, int argc, char** argv) {
         *state = app;
         app->options = parse(argc, argv);
 
-        // Lets the touch controls be tried with a mouse.
-        SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");
+        SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, app->options.touch ? "1" : "0");
+        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); // or every touch would count twice
         SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
         if (!SDL_Init(SDL_INIT_VIDEO)) throw std::runtime_error(std::string("SDL_Init: ") + SDL_GetError());
 
         app->game = create_game();
         Config config;
         app->game->configure(config);
+        if (app->options.width) config.width = app->options.width, config.height = app->options.height;
         SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
 #ifdef __ANDROID__
         flags |= SDL_WINDOW_FULLSCREEN; // hides the status and navigation bars
@@ -199,6 +169,12 @@ SDL_AppResult init(void** state, int argc, char** argv) {
 
         app->renderer = std::make_unique<Renderer>(app->window, config.clear_color, app->options.gpu);
         app->engine = std::make_unique<Engine>(*app->renderer);
+#ifdef __ANDROID__
+        app->engine->input.touch = true; // until a key or mouse is used
+#else
+        app->engine->input.touch = app->options.touch;
+#endif
+        begin_ui(*app->engine, app->window); // so that init can already measure text
         app->game->init(*app->engine);
         app->engine->collision.refresh(); // so that the first update can already ask about the level
         app->last_ns = SDL_GetTicksNS();
@@ -214,6 +190,7 @@ SDL_AppResult iterate(void* state) {
             return SDL_APP_CONTINUE;
         }
 
+        begin_ui(*app.engine, app.window);
         const uint64_t now = SDL_GetTicksNS();
         // The cap stops a long stall from being replayed as a burst of updates.
         const double elapsed = std::min(double(now - app.last_ns) * 1e-9, 0.25);
@@ -236,7 +213,8 @@ SDL_AppResult iterate(void* state) {
         if (last && !app.options.screenshot.empty()) app.renderer->capture(app.options.screenshot);
 
         draw(app, alpha);
-        if (!app.renderer->render(app.engine->camera, app.engine->sun)) {
+        const Ui::Impl& ui = app.engine->ui.impl();
+        if (!app.renderer->render(app.engine->camera, app.engine->sun, ui.items, ui.fonts)) {
             SDL_Delay(5);
             return SDL_APP_CONTINUE;
         }
@@ -263,6 +241,7 @@ SDL_AppResult event(void* state, SDL_Event* e) {
             break;
         case SDL_EVENT_DID_ENTER_BACKGROUND:
             app.suspended = true;
+            if (app.engine) release_input(*app.engine);
             if (app.renderer) app.renderer->suspend();
             break;
         case SDL_EVENT_DID_ENTER_FOREGROUND:
@@ -270,21 +249,8 @@ SDL_AppResult event(void* state, SDL_Event* e) {
             app.suspended = false;
             app.last_ns = SDL_GetTicksNS();
             break;
-        case SDL_EVENT_KEY_DOWN:
-            if (app.engine && !e->key.repeat) {
-                app.engine->input.down_[e->key.scancode] = true;
-                app.engine->input.pressed_[e->key.scancode] = true;
-                if (e->key.scancode == SDL_SCANCODE_SPACE) app.engine->input.action = true;
-            }
-            break;
-        case SDL_EVENT_KEY_UP:
-            if (app.engine) app.engine->input.down_[e->key.scancode] = false;
-            break;
-        case SDL_EVENT_FINGER_DOWN:
-        case SDL_EVENT_FINGER_MOTION:
-        case SDL_EVENT_FINGER_UP:
-        case SDL_EVENT_FINGER_CANCELED:
-            if (app.engine) finger(app, *e);
+        default:
+            if (app.engine) handle_input(*app.engine, app.window, *e);
             break;
         }
         return SDL_APP_CONTINUE;

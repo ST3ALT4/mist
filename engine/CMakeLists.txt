@@ -20,6 +20,7 @@ function(mist_shader name)
   set(shader_headers ${shader_headers} "${out}" PARENT_SCOPE)
 endfunction()
 mist_shader(mesh)
+mist_shader(overlay)
 mist_shader(sprite)
 
 add_library(mist STATIC
@@ -30,22 +31,30 @@ add_library(mist STATIC
   src/collision.cpp
   src/components.cpp
   src/gltf.cpp
+  src/glyph_atlas.cpp
   src/gpu.cpp
+  src/input.cpp
   src/light_math.cpp
   src/lighting.cpp
   src/mesh_pass.cpp
+  src/overlay_pass.cpp
   src/pipeline.cpp
+  src/pointers.cpp
   src/renderer.cpp
   src/shapes.cpp
   src/sprite_pass.cpp
+  src/stb_impl.cpp
   src/swapchain.cpp
+  src/text.cpp
   src/textures.cpp
+  src/ui.cpp
   src/vk_impl.cpp
   ${shader_headers})
 target_compile_features(mist PUBLIC cxx_std_20)
 target_include_directories(mist PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 target_include_directories(mist SYSTEM PUBLIC "${GLM_DIR}")
 target_include_directories(mist SYSTEM PRIVATE "${VKH_DIR}/include" "${VOLK_DIR}" "${VMA_DIR}/include" "${CGLTF_DIR}")
+target_include_directories(mist SYSTEM PRIVATE "${STB_DIR}")
 target_compile_definitions(mist
   PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE
   PRIVATE VK_NO_PROTOTYPES $<$<CONFIG:Debug>:MIST_VALIDATION>)

@@ -8,19 +8,24 @@ endif()
 enable_testing()
 include(../cmake/mist.cmake)
 
-add_executable(unit main.cpp animation.cpp collision.cpp ecs.cpp gltf.cpp lighting.cpp)
+add_executable(unit main.cpp animation.cpp collision.cpp ecs.cpp gltf.cpp lighting.cpp text.cpp ui.cpp)
 target_include_directories(unit PRIVATE ../engine/src) # for the parts games do not see
 target_link_libraries(unit PRIVATE mist)
+target_compile_definitions(unit PRIVATE FONT_FILE="${MIST_SDK}/templates/game/assets/DejaVuSans.ttf")
 target_compile_options(unit PRIVATE -Wall -Wextra)
 add_test(NAME unit COMMAND unit)
 
 add_executable(collision_bench EXCLUDE_FROM_ALL collision_bench.cpp) # run by hand
 target_link_libraries(collision_bench PRIVATE mist)
 
-# Runs the samples without a window, losing their surface on the way. Any message
-# from the Vulkan validation layers is a failure.
+mist_add_game(overlay overlay.cpp)
+
+# Runs the samples and the overlay test without a window, losing their surface on the
+# way. Any message from the Vulkan validation layers is a failure.
 foreach(sample meadow playground diorama)
   add_subdirectory(../samples/${sample} ${sample})
+endforeach()
+foreach(sample meadow playground diorama overlay)
   add_test(NAME ${sample} COMMAND ${sample} --frames 600 --suspend-every 100 --screenshot ${sample}.png)
   set_tests_properties(${sample} PROPERTIES
     ENVIRONMENT SDL_VIDEODRIVER=offscreen

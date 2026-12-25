@@ -27,6 +27,7 @@ add_library(mist STATIC
   src/animation.cpp
   src/app.cpp
   src/assets.cpp
+  src/attached.cpp
   src/audio.cpp
   src/audio_output.cpp
   src/camera.cpp

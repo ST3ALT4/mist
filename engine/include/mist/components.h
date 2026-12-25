@@ -22,14 +22,24 @@ struct Transform {
     vec3 scale{1};
 };
 
+// Makes the entity a part of another: a lamp in a hand, the blade of a sword, a trigger around
+// a ship. The engine sets its Transform, and adds one if there is none, from the parent's after
+// each update. It is destroyed when the parent is. Parts can have parts of their own.
+//
+// The parts of one object, itself included, do not block or touch each other. A Character that
+// is attached is carried, and does not walk or fall. Take the component away to let go.
+struct Attached {
+    Entity parent{};    // none: attached to nothing
+    Transform offset{}; // from the parent, turned and scaled with it
+};
+
 // Where the entity was at the start of the current update. Kept by the engine,
-// which draws between this and Transform. Remove it after moving an entity
-// somewhere new at once, or it will be seen sliding there.
+// which draws between this and Transform; see World::teleport.
 struct Previous {
     Transform transform;
 };
 
-// The transform to draw an entity with; see Scene::draw for `alpha`.
+// The whole transform an entity is drawn with; see Scene::draw for `alpha`, and World::drawn_at.
 Transform interpolated(World& world, Entity entity, float alpha);
 
 // How a texture looks when enlarged: with hard pixels, or smooth.

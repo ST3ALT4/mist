@@ -13,6 +13,8 @@
 #include <utility>
 #include <vector>
 
+#include <glm/vec3.hpp>
+
 namespace mist {
 
 // The generation tells a live entity from a dead one whose index was reused.
@@ -111,6 +113,12 @@ public:
                 fn(static_cast<Ts&>(std::get<Pool<std::remove_const_t<Ts>>*>(pools)->at(e.index))...);
         }
     }
+
+    // Moves an entity somewhere new at once. If only its Transform were changed, it would be
+    // seen sliding there. What is attached to it comes along.
+    void teleport(Entity e, glm::vec3 position);
+    // Where the entity is drawn, for Scene::draw, for example to point the camera at it.
+    glm::vec3 drawn_at(Entity e, float alpha);
 
 private:
     static constexpr uint32_t kNone = UINT32_MAX;

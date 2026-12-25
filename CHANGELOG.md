@@ -29,6 +29,10 @@ Games are now made of scenes. To upgrade:
   off with a group and `input.enable()`. `action_label`, `action_offset` and `action_size` are now
   `button_label`, `button_offset` and `button_size`.
 - Gamepads work.
+- `Attached` makes an entity a part of another, which it follows and is destroyed with.
+- `world.teleport(e, position)` replaces changing a `Transform` and removing `Previous`.
+  `world.drawn_at(e, alpha)` is short for `interpolated(world, e, alpha).position`.
+- `Character::walk(velocity)` sets `x` and `z`.
 - What only the engine should call, such as `Audio::step` and `Collision::step`, is private.
 
 ## 0.1.0

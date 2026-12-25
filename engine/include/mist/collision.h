@@ -47,11 +47,14 @@ struct Collider {
 struct Character {
     // x and z are how fast the game wants it to go; the engine leaves them alone.
     // y belongs to gravity, and is 0 on the ground. Set y to jump:
-    //     if (input.action && c.grounded) c.velocity.y = 6;
+    //     if (input.pressed("jump") && c.grounded) c.velocity.y = 6;
     vec3 velocity{0};
     float gravity = 20.0f;
     float max_slope = glm::radians(50.0f); // steeper ground is a wall, and is slid down; at most 85 degrees
     float step_height = 0.3f;              // climbs steps up to this high, and follows the ground this far down
+
+    // Sets x and z, and leaves y to gravity.
+    void walk(vec3 v) { velocity.x = v.x, velocity.z = v.z; }
 
     // Results of the last update.
     bool grounded = false;
@@ -83,6 +86,7 @@ public:
 
     // The closest solid collider along the ray, triggers left out. A ray that
     // starts inside a box or capsule hits it at distance 0, with the normal facing back.
+    // `ignore` leaves out an entity and all that is attached to it.
     std::optional<RayHit> raycast(vec3 origin, vec3 direction, float max_distance, uint32_t mask = ~0u,
                                   Entity ignore = {}) const;
 

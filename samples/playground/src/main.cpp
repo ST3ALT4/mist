@@ -30,13 +30,6 @@ constexpr std::array kTour{
     Waypoint{7, 0},      Waypoint{0, 6},                             // off the edge and back
 };
 
-// One side of a box, moving along with it.
-struct Face {
-    Entity box;
-    vec3 offset;
-    quat rotation;
-};
-
 struct Lift {
     vec3 from, to;
 };
@@ -71,9 +64,8 @@ class Playground : public Scene {
         for (const Side& side : {Side{x, -z}, {x, y}, {-x, y}, {z, y}, {-z, y}}) {
             const vec3 out = glm::cross(side.right, side.up);
             const vec2 area(std::abs(glm::dot(size, side.right)), std::abs(glm::dot(size, side.up)));
-            const Face face{box, out * std::abs(glm::dot(size, out)) * 0.5f,
-                            glm::quat_cast(glm::mat3(side.right, side.up, out))};
-            world.create(place(at, face), face,
+            world.create(Attached{box, {.position = out * std::abs(glm::dot(size, out)) * 0.5f,
+                                        .rotation = glm::quat_cast(glm::mat3(side.right, side.up, out))}},
                          Sprite{.texture = stone_,
                                 .size = area,
                                 .color = color,
@@ -87,10 +79,6 @@ class Playground : public Scene {
     // By two opposite corners.
     Entity add_box(vec3 min, vec3 max, vec4 color) {
         return add_box(Transform{.position = (min + max) * 0.5f}, max - min, color);
-    }
-
-    static Transform place(const Transform& box, const Face& face) {
-        return {.position = box.position + box.rotation * face.offset, .rotation = box.rotation * face.rotation};
     }
 
     void add_gem(vec3 at) {
@@ -197,9 +185,6 @@ public:
         world.each<Transform, const Lift>([&](Transform& t, const Lift& lift) {
             t.position = glm::mix(lift.from, lift.to, 0.5f - 0.5f * std::cos(time_ * 0.8f));
         });
-        world.each<Transform, const Face>([&](Transform& t, const Face& face) {
-            if (world.has<Lift>(face.box)) t = place(world.get<Transform>(face.box), face);
-        });
 
         vec2 move = input.stick("move");
         bool jump = input.pressed("jump");
@@ -209,8 +194,7 @@ public:
 
         const vec3 direction = camera.on_ground(move);
         Character& hero = world.get<Character>(hero_);
-        hero.velocity.x = direction.x * 4;
-        hero.velocity.z = direction.z * 4;
+        hero.walk(direction * 4.0f);
         Animation& animation = world.get<Animation>(hero_);
         hero_sounds(engine.audio, hero, animation, move != vec2(0));
         if (jump && hero.grounded) {
@@ -223,16 +207,15 @@ public:
         animation.mirror = view_ == 3;
         animation.play(!hero.grounded ? jump_[row] : move != vec2(0) ? walk_[row] : idle_[row]);
 
-        if (Transform& t = world.get<Transform>(hero_); t.position.y < -10) {
-            t.position = kStart;
+        if (world.get<Transform>(hero_).position.y < -10) {
+            world.teleport(hero_, kStart);
             hero.velocity.y = 0;
-            world.remove<Previous>(hero_); // it did not fly there
         }
         if (input.pressed(Key::Escape)) engine.quit();
     }
 
     void draw(Engine& engine, float alpha) override {
-        const vec3 hero = interpolated(world, hero_, alpha).position;
+        const vec3 hero = world.drawn_at(hero_, alpha);
         camera.target = hero + vec3(0, 0.8f, 0);
         engine.ui.image(gem_.texture, {Anchor::TopLeft, {20, 16}}, {52, 52}, {.uv = gem_.frames[0]});
         engine.ui.text(std::to_string(gems_), {Anchor::TopLeft, {80, 22}}, {.size = 34, .outline = 2.5f});

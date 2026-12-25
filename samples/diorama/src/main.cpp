@@ -142,15 +142,12 @@ public:
         // Walk relative to the camera.
         const vec2 move = input.stick("move");
         camera.yaw = yaw_;
-        const vec3 walk = camera.on_ground(move) * 4.0f;
         Character& hero = world.get<Character>(hero_);
-        hero.velocity.x = walk.x;
-        hero.velocity.z = walk.z;
+        hero.walk(camera.on_ground(move) * 4.0f);
         if (input.pressed("jump") && hero.grounded) hero.velocity.y = 6;
-        if (Transform& t = world.get<Transform>(hero_); t.position.y < -10) { // walked off the edge
-            t.position = kStart;
+        if (world.get<Transform>(hero_).position.y < -10) { // walked off the edge
+            world.teleport(hero_, kStart);
             hero.velocity.y = 0;
-            world.remove<Previous>(hero_);
         }
         if (move.x != 0)
             world.get<Sprite>(hero_).uv = move.x < 0 ? vec4(1, 0, 0, 1) : vec4(0, 0, 1, 1);
@@ -158,7 +155,7 @@ public:
 
     void draw(Engine& engine, float alpha) override {
         camera.yaw = glm::mix(previous_yaw_, yaw_, alpha);
-        camera.target = interpolated(world, hero_, alpha).position + vec3(0, 1, 0);
+        camera.target = world.drawn_at(hero_, alpha) + vec3(0, 1, 0);
         draw_menu(engine);
     }
 };

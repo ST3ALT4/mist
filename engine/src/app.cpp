@@ -91,7 +91,9 @@ void step(App& app) {
     Audio& audio = app.engine->audio;
     if (frozen && !was_frozen) audio.pause_effects();
     if (!frozen && was_frozen) audio.resume_effects();
-    if (!frozen) {
+    if (frozen) {
+        follow(world);
+    } else {
         Internal::step(scene.collision, Scene::dt);
         animate(world, Scene::dt);
     }

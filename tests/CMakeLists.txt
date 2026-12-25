@@ -12,7 +12,7 @@ if(NOT MSVC)
 endif()
 include(../cmake/mist.cmake)
 
-add_executable(unit main.cpp animation.cpp audio.cpp collision.cpp ecs.cpp gltf.cpp input.cpp lighting.cpp meshes.cpp settings.cpp slots.cpp text.cpp
+add_executable(unit main.cpp animation.cpp attached.cpp audio.cpp collision.cpp ecs.cpp gltf.cpp input.cpp lighting.cpp meshes.cpp settings.cpp slots.cpp text.cpp
   ui.cpp)
 target_include_directories(unit PRIVATE ../engine/src) # for the parts games do not see
 target_compile_definitions(unit PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")

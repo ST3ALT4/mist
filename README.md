@@ -158,6 +158,24 @@ between updates. Loops may create, destroy and change entities freely:
         if (h.points == 0) world.destroy(e);
     });
 
+An object is made of components, so a function that puts them together is all it takes to have
+many of a kind, and behaviour is a function over everything that has a component:
+
+    Entity spawn_knight(World& world, const Session& s, vec3 at) {
+        const Entity knight = world.create(Transform{at}, Sprite{.texture = s.knight}, Health{3});
+        world.create(Attached{knight, {.position = {0.4f, 1, 0}}}, PointLight{.radius = 4});
+        return knight;
+    }
+
+`Attached` makes an entity a part of another: it moves and turns with it, and is destroyed when
+the other one is. Its `offset` may change at any time, and `world.remove<Attached>(e)` lets it go.
+A `Transform` is always in the world; the engine sets that of attached entities. The parts of one
+object do not block or touch each other, so a sword can have a trigger of its own.
+
+`world.teleport(e, position)` moves something at once, with all that is attached to it, where
+changing its `Transform` would show it sliding there. `world.drawn_at(e, alpha)` is where it is
+drawn, for the camera.
+
 ## Animation
 
 A `Clip` lists frames of a sprite sheet; an `Animation` component plays one on the
@@ -179,9 +197,7 @@ A `Character` walks, jumps, climbs steps, slides along walls and rides moving bo
     Entity hero = world.create(Transform{}, Sprite{}, Character{}, Collider::capsule(0.6f, 1.5f));
 
     Character& c = world.get<Character>(hero); // in Scene::update
-    const vec3 walk = camera.on_ground(input.stick("move")) * 4.0f; // up is away from the camera
-    c.velocity.x = walk.x;
-    c.velocity.z = walk.z;
+    c.walk(camera.on_ground(input.stick("move")) * 4.0f); // up is away from the camera
     if (input.pressed("jump") && c.grounded) c.velocity.y = 7;
 
 `collision` has `raycast()`, `overlap()` and `touches()`, the list of what is
@@ -189,7 +205,7 @@ inside colliders marked `trigger`. Each update runs in this order, so what the g
 sets takes effect at once and what it reads is the outcome of the update before:
 
 1. `Scene::update`
-2. characters move, one after the other
+2. characters move, one after the other, and then what is attached to something
 3. touches are found
 4. animations set their sprites
 5. sounds move with their entities
@@ -366,6 +382,7 @@ rather than from `update`, which may run several times or not at all.
 | `engine/src/internal.h` | what the engine can do with the public classes and games cannot |
 | `engine/src/input_state.cpp`, `pointers.cpp` | what is held and what it is called; who a press belongs to |
 | `engine/src/input.cpp`, `window.cpp`, `log.cpp` | the system's side of these, through SDL, which games never see |
+| `engine/src/attached.cpp` | keeps attached entities with their parents |
 | `engine/src/collision.cpp`, `shapes.cpp` | moving characters; the geometry of each shape |
 | `engine/src/triangles.cpp` | finds the triangles of a solid model near a place |
 | `engine/src/renderer.cpp` | puts a frame together from the passes |

@@ -25,6 +25,7 @@ constexpr float kFarCell = 1e6f; // so do those further away than this many cell
 
 struct Body {
     Entity entity;
+    Entity root; // what it is attached to in the end, or itself
     Solid solid;
     Aabb box;
     uint32_t layer = 1, mask = ~0u;
@@ -148,12 +149,19 @@ struct Collision::Impl {
     }
 
     void refresh() {
+        follow(world);
+        collect();
+    }
+
+    void collect() {
         bodies.clear();
         characters.clear();
         world.each<Transform, Collider>([&](Entity e, Transform& t, Collider& c) {
             Character* character = world.try_get<Character>(e);
             if (character && c.shape != Shape::Capsule) throw std::logic_error("a Character needs a capsule Collider");
-            Body body{e, {}, {}, c.layer, c.mask, c.trigger};
+            const Entity root = root_of(world, e);
+            if (root != e) character = nullptr; // is carried
+            Body body{e, root, {}, {}, c.layer, c.mask, c.trigger};
             if (c.shape == Shape::Mesh) {
                 if (!place_mesh(body, t, c)) return;
             } else {
@@ -263,7 +271,7 @@ struct Collision::Impl {
     }
 
     static bool notice(const Body& a, const Body& b) {
-        return a.entity != b.entity && (a.mask & b.layer) && (b.mask & a.layer);
+        return a.root != b.root && (a.mask & b.layer) && (b.mask & a.layer);
     }
     static bool blocks(const Body& other, const Body& me) { return !other.trigger && notice(other, me); }
 
@@ -598,6 +606,7 @@ void Collision::refresh() { impl_->refresh(); }
 void Collision::step(float dt) {
     impl_->refresh();
     for (Body& me : impl_->characters) impl_->move_character(me, dt);
+    if (follow(impl_->world)) impl_->collect(); // triggers go where the characters went
     impl_->find_touches();
 }
 
@@ -610,7 +619,7 @@ std::optional<RayHit> Collision::raycast(vec3 origin, vec3 direction, float max_
     // Infinity times a zero component of the direction would not be a number.
     max_distance = std::min(max_distance, 1e9f);
     return impl_->ray(origin, direction / length, max_distance, [&](const Body& b) {
-        return !b.trigger && (b.layer & mask) && b.entity != ignore && impl_->current(b);
+        return !b.trigger && (b.layer & mask) && b.entity != ignore && b.root != ignore && impl_->current(b);
     });
 }
 

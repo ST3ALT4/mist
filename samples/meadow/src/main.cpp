@@ -33,8 +33,7 @@ class Meadow : public Scene {
 
     // Puts the hero back in the middle and scatters the coins anew.
     void start() {
-        world.get<Transform>(hero_).position = vec3(0);
-        world.remove<Previous>(hero_); // it did not walk there
+        world.teleport(hero_, vec3(0));
         velocity_y_ = 0;
         collected_ = 0;
         for (int i = 0; i < kCoins; ++i) {
@@ -96,7 +95,7 @@ public:
     }
 
     void draw(Engine& engine, float alpha) override {
-        const vec3 hero = interpolated(world, hero_, alpha).position;
+        const vec3 hero = world.drawn_at(hero_, alpha);
         camera.target = {hero.x, 0.8f, hero.z};
 
         Ui& ui = engine.ui;

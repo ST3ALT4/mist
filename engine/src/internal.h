@@ -61,6 +61,12 @@ struct Internal {
     static void change_scene(Engine& engine);
 };
 
+// Puts everything Attached where it belongs, and destroys what has lost its parent. True if
+// anything solid has changed.
+bool follow(World& world);
+// What the entity is attached to in the end: itself if to nothing.
+Entity root_of(World& world, Entity entity);
+
 // Sets the Sprite of every Animation.
 void animate(World& world, float dt);
 

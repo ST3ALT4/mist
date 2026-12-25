@@ -101,6 +101,7 @@ A game is made of scenes, such as a menu and levels. Each is a class with its ow
 
     MIST_GAME(MyGame)
 
+`samples/slimes` is a small game built this way, with a file for each scene.
 
 `engine.go_to<Level>(session_, 2)` works from anywhere, and gives its arguments to the scene's
 constructor. The change happens before the next update, so whatever is running is finished first.
@@ -428,6 +429,7 @@ rather than from `update`, which may run several times or not at all.
 | `cmake/android.cmake`, `engine/android/` | packing the APK; the Java and XML parts of an app |
 | `tools/cli/` | the `mist` command, which also finds the engine version of a game |
 | `templates/game/` | what `mist new` copies |
+| `samples/slimes/` | example of a whole game: a menu, two levels in different styles, a file for each part. Start here |
 | `samples/meadow/` | example game made of sprites |
 | `samples/playground/` | example of animation and collision; `make_assets.py` makes its textures and sounds |
 | `samples/diorama/` | example 3D scene in three styles; `make_scene.py` writes its model, `make_sounds.py` its sounds |

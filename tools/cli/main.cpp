@@ -206,12 +206,14 @@ int cmd_new(const fs::path& arg) {
     fs::create_directories(dir);
     fs::copy(engine / "templates/game", dir, fs::copy_options::recursive);
     fs::rename(dir / "gitignore", dir / ".gitignore");
-    for (const char* file : {"CMakeLists.txt", "src/main.cpp"}) {
-        std::string text = read_file(dir / file);
+    std::vector<fs::path> files{dir / "CMakeLists.txt"};
+    for (const auto& entry : fs::recursive_directory_iterator(dir / "src")) files.push_back(entry.path());
+    for (const fs::path& file : files) {
+        std::string text = read_file(file);
         const std::string token = "@NAME@";
         for (size_t at = 0; (at = text.find(token, at)) != std::string::npos; at += name.size())
             text.replace(at, token.size(), name);
-        std::ofstream(dir / file, std::ios::binary) << text;
+        std::ofstream(file, std::ios::binary) << text;
     }
     std::ofstream(dir / kVersionFile, std::ios::binary) << version << '\n';
     std::cout << "created " << dir.string() << " for engine " << version << "\nnext: cd " << quote(arg.string()) << " && mist run\n";

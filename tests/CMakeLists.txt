@@ -44,10 +44,10 @@ add_dependencies(unit styles_shaders)
 
 # Runs the samples and the test games without a window, losing their surface on the
 # way. Any message from the Vulkan validation layers is a failure.
-foreach(sample meadow playground diorama)
+foreach(sample meadow playground diorama slimes)
   add_subdirectory(../samples/${sample} ${sample})
 endforeach()
-foreach(sample meadow playground diorama overlay styles scenes)
+foreach(sample meadow playground diorama slimes overlay styles scenes)
   add_test(NAME ${sample} COMMAND ${sample} --frames 600 --suspend-every 100 --screenshot ${sample}.png)
   set_tests_properties(${sample} PROPERTIES
     ENVIRONMENT SDL_VIDEODRIVER=offscreen

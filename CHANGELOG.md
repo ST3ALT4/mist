@@ -3,7 +3,7 @@
 Each 0.x may break games made with the one before; what to change is listed here. Releases
 such as 0.1.1 only fix things. See "Versions" in the README.
 
-## 0.2.0 (in progress)
+## 0.2.0
 
 Games are now made of scenes. To upgrade:
 
@@ -39,6 +39,7 @@ Games are now made of scenes. To upgrade:
 - A menu takes the keys that press something in it: they do not reach the game as well.
 - `ui.theme` has the font, colours and sizes used where a style names none. `TextStyle{}` no longer
   holds a size and colour of its own, but stands for the theme's.
+- `mist new` makes a game with a file for its first scene.
 - What only the engine should call, such as `Audio::step` and `Collision::step`, is private.
 
 ## 0.1.0

@@ -3,4 +3,4 @@ project(@NAME@ LANGUAGES CXX)
 
 # MIST_SDK is passed in by `mist build`.
 include("${MIST_SDK}/cmake/mist.cmake")
-mist_add_game(@NAME@ src/main.cpp)
+mist_add_game(@NAME@ src/main.cpp src/level.cpp)

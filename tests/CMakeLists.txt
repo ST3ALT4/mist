@@ -22,6 +22,13 @@ target_compile_options(unit PRIVATE -Wall -Wextra)
 add_test(NAME unit COMMAND unit -mesh)
 add_test(NAME unit_meshes COMMAND unit mesh)
 
+# The command line tool.
+add_executable(mist_cli ../tools/cli/main.cpp)
+target_compile_definitions(mist_cli PRIVATE MIST_SDK_DEFAULT="" MIST_VERSION="test")
+target_compile_options(mist_cli PRIVATE -Wall -Wextra)
+add_test(NAME cli COMMAND ${CMAKE_COMMAND} -DMIST=$<TARGET_FILE:mist_cli> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/cli
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli.cmake)
+
 add_executable(collision_bench EXCLUDE_FROM_ALL collision_bench.cpp) # run by hand
 target_link_libraries(collision_bench PRIVATE mist)
 

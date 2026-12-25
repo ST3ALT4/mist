@@ -40,6 +40,22 @@ Every game accepts these development options:
 
 Set `SDL_VIDEODRIVER=offscreen` to run without a window or sound (works on Mesa drivers).
 
+## Versions
+
+Each game is built with the engine version in its file `.mist-version`, which `mist new` sets
+to the newest release. Work on the engine therefore never breaks a finished game: it moves to
+another version only when you change that file. All versions can be used side by side.
+
+| `.mist-version` | Built with |
+| --- | --- |
+| `0.1` | the newest 0.1.x, which only ever gets fixes |
+| `0.1.0` | exactly that |
+| `dev`, or no file | the engine checkout as it is now |
+
+`mist version` shows what there is. Before 1.0, every 0.x may break games; `CHANGELOG.md` says
+what to change. A release is a git tag such as `v0.1.0` in the engine's repository, and `mist`
+keeps its sources in `versions/`.
+
 ## Android
 
 `mist run --android` builds an APK, installs it over USB, starts it and shows its log
@@ -298,7 +314,7 @@ and hide while a keyboard or mouse is used. `engine.controls` changes them or tu
 | `cmake/shaders.cmake` | compiles the shaders of the engine and of games |
 | `cmake/mist.cmake` | `mist_add_game()`, used by games |
 | `cmake/android.cmake`, `engine/android/` | packing the APK; the Java and XML parts of an app |
-| `tools/cli/` | the `mist` command |
+| `tools/cli/` | the `mist` command, which also finds the engine version of a game |
 | `templates/game/` | what `mist new` copies |
 | `samples/meadow/` | example game made of sprites |
 | `samples/playground/` | example of animation and collision; `make_assets.py` makes its textures and sounds |

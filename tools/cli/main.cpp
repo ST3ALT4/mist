@@ -1,11 +1,16 @@
 // mist: create, build and run games from the command line.
+#include <algorithm>
+#include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef _WIN32
@@ -23,7 +28,10 @@ constexpr const char* kUsage = R"(usage: mist <command>
   run [options] [-- args...]    build, then run it
     --release                   optimised, without checks
     --android                   an APK; run installs and starts it over USB
+  version                       show the engine versions there are, and the game's
   doctor                        check that the needed tools are installed
+
+A game is built with the engine version in its file .mist-version.
 
 Run a game with `-- --frames 60 --screenshot shot.png` to capture a frame.
 )";
@@ -41,9 +49,14 @@ std::string quote(const std::string& s) {
 #endif
 }
 
-int run(const std::vector<std::string>& args) {
+std::string join(const std::vector<std::string>& args) {
     std::string command;
     for (const std::string& a : args) command += (command.empty() ? "" : " ") + quote(a);
+    return command;
+}
+
+int run(const std::vector<std::string>& args) {
+    const std::string command = join(args);
 #ifdef _WIN32
     return std::system(('"' + command + '"').c_str()); // cmd.exe strips the outer quotes
 #else
@@ -53,6 +66,25 @@ int run(const std::vector<std::string>& args) {
 #endif
 }
 
+// What a command prints; empty if it fails. Its complaints are not shown.
+std::string output_of(const std::vector<std::string>& args) {
+#ifdef _WIN32
+    FILE* pipe = _popen(('"' + join(args) + " 2>NUL\"").c_str(), "r");
+#else
+    FILE* pipe = popen((join(args) + " 2>/dev/null").c_str(), "r");
+#endif
+    if (!pipe) return {};
+    std::string out;
+    std::array<char, 4096> part;
+    while (const size_t n = std::fread(part.data(), 1, part.size(), pipe)) out.append(part.data(), n);
+#ifdef _WIN32
+    return _pclose(pipe) == 0 ? out : std::string();
+#else
+    return pclose(pipe) == 0 ? out : std::string();
+#endif
+}
+
+// The engine checkout that this tool belongs to. Releases are its git tags, v0.1.0 and so on.
 fs::path sdk_root() {
     const char* env = std::getenv("MIST_SDK");
     fs::path root = env && *env ? env : MIST_SDK_DEFAULT;
@@ -65,6 +97,86 @@ std::string read_file(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) throw std::runtime_error("cannot read " + path.string());
     return {std::istreambuf_iterator<char>(in), {}};
+}
+
+using Version = std::array<int, 3>;
+
+std::string text(const Version& v) {
+    return std::to_string(v[0]) + '.' + std::to_string(v[1]) + '.' + std::to_string(v[2]);
+}
+
+// Reads "0.1" or "0.1.2" and returns how many numbers there were, or 0 if it is neither.
+int parse_version(const std::string& s, Version& v) {
+    v = {};
+    int count = 0;
+    for (size_t at = 0; count < 3;) {
+        const size_t end = std::min(s.find('.', at), s.size());
+        if (end == at || end - at > 6 || s.find_first_not_of("0123456789", at) < end) return 0;
+        v[size_t(count++)] = std::stoi(s.substr(at, end - at));
+        if (end == s.size()) return count >= 2 ? count : 0;
+        at = end + 1;
+    }
+    return 0;
+}
+
+// Oldest first.
+std::vector<Version> releases() {
+    std::vector<Version> all;
+    std::istringstream tags(output_of({"git", "-C", sdk_root().string(), "tag", "--list", "v*"}));
+    for (std::string tag; std::getline(tags, tag);)
+        if (Version v; parse_version(tag.substr(1), v) == 3) all.push_back(v);
+    std::sort(all.begin(), all.end());
+    return all;
+}
+
+// The sources of a release, taken out of the checkout's history when first needed.
+fs::path release_dir(const Version& version) {
+    const fs::path root = sdk_root(), dir = root / "versions" / text(version);
+    if (fs::exists(dir)) return dir;
+    std::cout << "mist: preparing engine " << text(version) << '\n' << std::flush;
+    // Made beside the final path and renamed, so that an interrupted copy is never used.
+    fs::path part = dir;
+    part += ".tmp";
+    fs::remove_all(part);
+    fs::create_directories(part);
+    const std::vector<std::vector<std::string>> steps{
+        {"init", "--quiet"},
+        {"fetch", "--quiet", "--depth", "1", "file://" + root.generic_string(), "refs/tags/v" + text(version)},
+        {"checkout", "--quiet", "FETCH_HEAD"}};
+    for (const std::vector<std::string>& step : steps) {
+        std::vector<std::string> args{"git", "-C", part.string()};
+        args.insert(args.end(), step.begin(), step.end());
+        if (run(args)) throw std::runtime_error("cannot take engine " + text(version) + " out of " + root.string());
+    }
+    fs::rename(part, dir);
+    return dir;
+}
+
+constexpr const char* kVersionFile = ".mist-version";
+
+// What the game asks for: "0.1" is the newest 0.1.x, which only ever gets fixes; "0.1.2" is
+// exactly that; "dev", or no file, is the checkout as it is.
+std::string wanted_version(const fs::path& game) {
+    if (!fs::exists(game / kVersionFile)) return "dev";
+    std::istringstream in(read_file(game / kVersionFile));
+    std::string word;
+    in >> word;
+    return word;
+}
+
+fs::path engine_for(const fs::path& game) {
+    const std::string wanted = wanted_version(game);
+    if (wanted == "dev") return sdk_root();
+    Version v;
+    const int numbers = parse_version(wanted, v);
+    if (!numbers)
+        throw std::runtime_error(std::string(kVersionFile) + " must hold a version such as 0.1, or dev; not '" +
+                                 wanted + "'");
+    const std::vector<Version> all = releases();
+    for (auto r = all.rbegin(); r != all.rend(); ++r)
+        if (std::equal(v.begin(), v.begin() + numbers, r->begin())) return release_dir(*r);
+    throw std::runtime_error("this game needs engine " + wanted + ", which " + sdk_root().string() +
+                             " does not have; `git fetch --tags` there may bring it");
 }
 
 // Works from any subdirectory of the game.
@@ -85,8 +197,14 @@ int cmd_new(const fs::path& arg) {
         throw std::runtime_error("project names may only contain letters, digits, - and _");
     if (fs::exists(dir) && !fs::is_empty(dir)) throw std::runtime_error(dir.string() + " is not empty");
 
+    // From the release it will be built with: the checkout may have moved on.
+    const std::vector<Version> all = releases();
+    const fs::path engine = all.empty() ? sdk_root() : release_dir(all.back());
+    const std::string version =
+        all.empty() ? "dev" : std::to_string(all.back()[0]) + '.' + std::to_string(all.back()[1]);
+
     fs::create_directories(dir);
-    fs::copy(sdk_root() / "templates/game", dir, fs::copy_options::recursive);
+    fs::copy(engine / "templates/game", dir, fs::copy_options::recursive);
     fs::rename(dir / "gitignore", dir / ".gitignore");
     for (const char* file : {"CMakeLists.txt", "src/main.cpp"}) {
         std::string text = read_file(dir / file);
@@ -95,7 +213,8 @@ int cmd_new(const fs::path& arg) {
             text.replace(at, token.size(), name);
         std::ofstream(dir / file, std::ios::binary) << text;
     }
-    std::cout << "created " << dir.string() << "\nnext: cd " << quote(arg.string()) << " && mist run\n";
+    std::ofstream(dir / kVersionFile, std::ios::binary) << version << '\n';
+    std::cout << "created " << dir.string() << " for engine " << version << "\nnext: cd " << quote(arg.string()) << " && mist run\n";
     return 0;
 }
 
@@ -109,14 +228,19 @@ fs::path build_dir(const fs::path& root, Target t) {
 }
 
 int cmd_build(const fs::path& root, Target target) {
-    const fs::path out = build_dir(root, target);
-    if (!fs::exists(out / "build.ninja")) {
-        std::vector<std::string> args{"cmake", "-S", root.string(), "-B", out.string(), "-G", "Ninja",
+    const fs::path out = build_dir(root, target), engine = engine_for(root);
+    // What `mist` needs from every release, old ones included: these variables, the toolchain
+    // file, and the files mist_run_target and mist_app_id in the build directory.
+    const fs::path built_with = out / "mist_engine";
+    if (!fs::exists(out / "build.ninja") || !fs::exists(built_with) || read_file(built_with) != engine.string()) {
+        std::vector<std::string> args{"cmake", "--fresh", "-S", root.string(), "-B", out.string(), "-G", "Ninja",
                                       std::string("-DCMAKE_BUILD_TYPE=") + (target.release ? "Release" : "Debug"),
-                                      "-DMIST_SDK=" + sdk_root().string()};
+                                      "-DMIST_SDK=" + engine.string(),
+                                      "-DMIST_DEPS=" + (sdk_root() / "third_party").string()};
         if (target.android)
-            args.push_back("-DCMAKE_TOOLCHAIN_FILE=" + (sdk_root() / "cmake/android-toolchain.cmake").string());
+            args.push_back("-DCMAKE_TOOLCHAIN_FILE=" + (engine / "cmake/android-toolchain.cmake").string());
         if (const int status = run(args)) return status;
+        std::ofstream(built_with, std::ios::binary) << engine.string();
     }
     if (target.android) return run({"cmake", "--build", out.string()});
     // clangd looks for this in the project root.
@@ -172,6 +296,21 @@ int cmd_run(const fs::path& root, Target target, const std::vector<std::string>&
     return run(args);
 }
 
+int cmd_version() {
+    std::cout << "checkout: " << sdk_root().string() << " (" << MIST_VERSION << ")\nreleases:";
+    const std::vector<Version> all = releases();
+    for (const Version& v : all) std::cout << ' ' << text(v);
+    std::cout << (all.empty() ? " none\n" : "\n");
+    fs::path game;
+    try {
+        game = project_root();
+    } catch (const std::exception&) {
+        return 0; // not in a game
+    }
+    std::cout << "this game: " << wanted_version(game) << ", built with " << engine_for(game).string() << '\n';
+    return 0;
+}
+
 int cmd_doctor() {
 #ifdef _WIN32
     const std::string find = "where ", quiet = " >NUL 2>NUL";
@@ -203,6 +342,7 @@ int dispatch(const std::vector<std::string>& args) {
     }
     const std::string& command = args[0];
     if (command == "new" && args.size() == 2) return cmd_new(args[1]);
+    if (command == "version" && args.size() == 1) return cmd_version();
     if (command == "doctor" && args.size() == 1) return cmd_doctor();
     if (command == "build" || command == "run") {
         Target target;

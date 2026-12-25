@@ -1,5 +1,6 @@
 /build/
 /third_party
+/versions/
 /.claude/worktrees/
 samples/*/build/
 compile_commands.json

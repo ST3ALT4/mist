@@ -1,9 +1,13 @@
-# Pinned dependencies, cloned once into <sdk>/third_party and shared by every game.
+# Pinned dependencies, cloned once and shared by every game and every version of the
+# engine. `mist` passes MIST_DEPS, the third_party/ of the checkout it belongs to.
+if(NOT MIST_DEPS)
+  set(MIST_DEPS "${MIST_SDK}/third_party")
+endif()
 find_package(Git REQUIRED)
 
 # `tag` is a tag, or a full commit id for projects that have none.
 function(mist_dep out name tag url)
-  set(dir "${MIST_SDK}/third_party/${name}-${tag}")
+  set(dir "${MIST_DEPS}/${name}-${tag}")
   if(NOT EXISTS "${dir}")
     message(STATUS "mist: fetching ${name} ${tag}")
     # Fetch beside the final path and rename, so an interrupted fetch is never used.

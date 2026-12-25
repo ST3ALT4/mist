@@ -152,6 +152,7 @@ void step(App& app) {
     World& world = app.engine->world;
     world.each<Transform>([&](Entity e, Transform& t) { world.add(e, Previous{t}); });
     app.game->update(*app.engine);
+    animate(world, Game::dt);
     // Cleared per update, not per frame, so a press is seen exactly once even
     // when a frame runs zero or several updates.
     app.engine->input.action = false;

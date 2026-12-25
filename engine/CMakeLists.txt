@@ -15,6 +15,7 @@ add_custom_command(
   VERBATIM)
 
 add_library(eng STATIC
+  src/animation.cpp
   src/app.cpp
   src/components.cpp
   src/gpu.cpp

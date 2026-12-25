@@ -8,7 +8,7 @@ endif()
 enable_testing()
 include(../cmake/eng.cmake)
 
-add_executable(unit main.cpp ecs.cpp)
+add_executable(unit main.cpp animation.cpp ecs.cpp)
 target_link_libraries(unit PRIVATE eng)
 target_compile_options(unit PRIVATE -Wall -Wextra)
 add_test(NAME unit COMMAND unit)

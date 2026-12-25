@@ -1,6 +1,7 @@
 // Public engine API. World space is right-handed with Y up; the ground is the XZ plane.
 #pragma once
 
+#include <eng/animation.h>
 #include <eng/components.h>
 
 #include <SDL3/SDL_scancode.h>
@@ -79,7 +80,8 @@ public:
     virtual ~Game() = default;
     virtual void configure(Config&) {}
     virtual void init(Engine&) {}
-    // Runs at a fixed 60 Hz whatever the display's refresh rate.
+    // Runs at a fixed 60 Hz whatever the display's refresh rate. After it returns,
+    // and in the same step, the engine sets the Sprite of every Animation.
     virtual void update(Engine&) {}
     // Runs once per displayed frame, before the engine draws every entity that has
     // a Transform and a Sprite. Move the camera here. `alpha` in [0, 1) is how far

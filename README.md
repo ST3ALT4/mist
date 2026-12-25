@@ -121,7 +121,7 @@ and sounds then stand still; the music plays on.
 
 A game names what the player can do, once, in `Game::init`, with all the ways to do it:
 
-    engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick});
+    engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::LeftStick});
     engine.input.action("jump", {Key::Space, Pad::South, OnScreen::Button});
     engine.input.action("menu", {Key::Escape, Pad::Start});
 
@@ -142,9 +142,9 @@ What only makes sense at times can go into a group, and be turned off as a whole
     engine.input.action("jump", {Key::Space, OnScreen::Button}, {.group = "walking"});
     engine.input.enable("walking", !paused);
 
-On a phone the player sees a stick at the lower left, which moves to where the thumb lands, and a
-button at the lower right: each if something that is on uses `OnScreen::Stick` or
-`OnScreen::Button`. They hide while keys, a gamepad or the mouse are used. `engine.controls` says
+On a phone the player sees sticks at the lower left and right, which move to where the thumb lands,
+and a button at the lower right: each if something that is on uses `OnScreen::LeftStick`,
+`OnScreen::RightStick` or `OnScreen::Button`. They hide while keys, a gamepad or the mouse are used. `engine.controls` says
 how they look, such as `engine.controls.button_label = "Jump"`.
 
 `input.pointers` lists all other fingers, and the mouse, in UI units and in pixels.
@@ -216,6 +216,18 @@ It is not a physics simulation: nothing but characters moves by itself, and char
 do not push things. Triggers look at where things are after each update, so something
 fast can pass through a small one unnoticed. A moving box pushes characters out of its
 way, but one that moves further in an update than it is thick can pass them by.
+
+### Crowds
+
+Characters and colliders are made for some dozens of things that push, climb and slide. For swarms,
+move the entities yourself and let a `Grid` say what is near what:
+
+    enemies.clear();                               // a Grid<Entity>, filled anew in each update
+    world.each<const Transform, const Enemy>([&](Entity e, const Transform& t, const Enemy&) {
+        enemies.add(t.position, e);
+    });
+    enemies.each(bomb, 3, [&](Entity e, vec3 at) { ... });          // all within 3 metres
+    if (auto* target = enemies.nearest(hero, 10)) shoot_at(target->position);
 
 ## Models
 
@@ -399,6 +411,7 @@ rather than from `update`, which may run several times or not at all.
 | `engine/include/mist/components.h` | components the engine understands |
 | `engine/include/mist/animation.h` | sprite sheet animation |
 | `engine/include/mist/collision.h` | colliders, characters, triggers and queries |
+| `engine/include/mist/grid.h` | what is near a place, for crowds |
 | `engine/include/mist/audio.h` | sounds and music |
 | `engine/include/mist/model.h`, `light.h` | models, the sun and point lights |
 | `engine/include/mist/style.h` | how the scene is drawn: shaders, effects and their settings |

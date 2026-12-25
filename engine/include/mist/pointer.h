@@ -19,9 +19,10 @@ struct Pointer {
     bool mouse() const { return id == 0; }
 };
 
-// How the controls on touch screens look: a stick that appears under a thumb in the lower
-// left, and a button at the lower right. Each is there if the game has named a stick with
-// OnScreen::Stick or an action with OnScreen::Button, while the game is played by touch.
+// How the controls on touch screens look: sticks that appear under a thumb in the lower left
+// and right, and a button at the lower right. Each is there if the game has named a stick or an
+// action with it, such as OnScreen::LeftStick, while the game is played by touch. A game with
+// both the right stick and the button should move the button out of the way.
 struct TouchControls {
     std::string button_label{};       // needs a font
     vec2 button_offset{-50, -50};     // from the lower right corner, in UI units

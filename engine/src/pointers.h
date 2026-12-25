@@ -23,6 +23,8 @@ Rect place_rect(const Screen& screen, const Place& place, vec2 size);
 inline constexpr Rect kNoClip{vec2(-1e9f), vec2(1e9f)};
 Rect overlap(const Rect& a, const Rect& b);
 
+enum class Side { Left, Right }; // of the screen: which stick
+
 class Pointers {
 public:
     // Positions are in UI units. `id` is 0 for the mouse. These come as they happen, between frames.
@@ -47,7 +49,7 @@ public:
 
     // Lets go of controls that the game has turned off.
     void apply(Input& input);
-    vec2 stick(const TouchControls& controls) const; // y is up, length <= 1
+    vec2 stick(Side side, const TouchControls& controls) const; // y is up, length <= 1
     // The engine calls this after each update, so that each update sees a change once.
     static void end_update(Input& input);
 
@@ -74,12 +76,13 @@ public:
     float take_scroll(uint64_t scroll);
     bool scrolling(uint64_t scroll) const;
 
-    bool stick_held() const { return find_owner(Owner::Stick) != nullptr; }
-    vec2 stick_start() const { return stick_start_; }
+    // Where the thumb on a stick landed; nothing if there is none.
+    std::optional<vec2> stick_start(Side side) const;
     bool on_screen_button_held() const { return find_owner(Owner::OnScreenButton) != nullptr; }
 
 private:
-    enum class Owner { Game, Area, Stick, OnScreenButton, Nobody };
+    enum class Owner { Game, Area, LeftStick, RightStick, OnScreenButton, Nobody };
+    static Owner stick_owner(Side side) { return side == Side::Left ? Owner::LeftStick : Owner::RightStick; }
     struct Area {
         Kind kind;
         uint64_t id;
@@ -115,7 +118,6 @@ private:
     bool by_keys_ = false; // the player last used keys or a gamepad: the selection shows
     vec2 held_{0};
     float held_for_ = 0;
-    vec2 stick_start_{0};
     vec2 mouse_{0};
     bool mouse_inside_ = false;
 };

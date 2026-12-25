@@ -39,7 +39,7 @@ struct Input::Impl {
     std::array<Button, kPadButtons> pad; // all gamepads together
     std::map<uint32_t, Gamepad> gamepads;
     Button on_screen;
-    vec2 on_screen_stick{0};
+    std::array<vec2, 2> on_screen_sticks{}; // left and right
     Sticks sticks;
     Actions actions;
     std::set<std::string, std::less<>> groups, off;

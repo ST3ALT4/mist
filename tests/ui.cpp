@@ -27,7 +27,7 @@ struct Player {
     Player() {
         std::ifstream in(FONT_FILE, std::ios::binary);
         Internal::of(ui).fonts.load({std::istreambuf_iterator<char>(in), {}}, "DejaVuSans.ttf");
-        input.stick("move", {OnScreen::Stick}, {.group = "play"});
+        input.stick("move", {OnScreen::LeftStick}, {.group = "play"});
         input.action("jump", {Key::Space, OnScreen::Button}, {.group = "play"});
         input.touch = true;
         Internal::of(ui).begin_frame({1280, 720}, {vec2(0), vec2(1280, 720)}, 1);
@@ -36,7 +36,7 @@ struct Player {
     void down(uint64_t id, vec2 at) { pointers.down(id, at, Internal::of(ui).screen, controls, input); }
     void move(uint64_t id, vec2 at) { pointers.move(id, at, Internal::of(ui).screen, input); }
     void up(uint64_t id) { pointers.up(id, input); }
-    vec2 stick() { return pointers.stick(controls); }
+    vec2 stick() { return pointers.stick(Side::Left, controls); }
 
     template <class Draw>
     void frame(int updates, Draw&& draw) {
@@ -222,6 +222,28 @@ TEST(the_topmost_button_or_panel_takes_the_touch) {
     p.up(1);
     p.frame(1, draw);
     CHECK(over == 1 && under.clicks == 1 && p.input.pointers.empty());
+}
+
+TEST(two_thumbs_on_two_sticks) {
+    Player p;
+    auto right = [&] { return p.pointers.stick(Side::Right, p.controls); };
+    p.down(1, {900, 500}); // the game has no right stick yet
+    CHECK(right() == vec2(0) && p.input.pointers.size() == 1);
+    p.up(1);
+    p.input.stick("aim", {OnScreen::RightStick}, {.group = "play"});
+    p.down(1, {900, 500});
+    p.down(2, {200, 500});
+    p.move(1, {985, 500});
+    p.move(2, {200, 415});
+    CHECK(near(right(), {1, 0}) && near(p.stick(), {0, 1}));
+    p.up(2);
+    CHECK(near(right(), {1, 0}) && p.stick() == vec2(0));
+    const vec2 button = on_screen_button_rect(Internal::of(p.ui).screen, p.controls).center();
+    p.down(3, button); // goes before the stick
+    CHECK(p.input.pressed("jump"));
+    p.input.enable("play", false);
+    p.pointers.apply(p.input);
+    CHECK(right() == vec2(0));
 }
 
 TEST(two_fingers_on_the_stick_and_the_action_button) {

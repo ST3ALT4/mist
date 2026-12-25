@@ -1,7 +1,7 @@
 # Builds the `mist` command line tool. Games build the engine themselves through
 # cmake/mist.cmake, so it always matches their compiler, flags and platform.
 cmake_minimum_required(VERSION 3.25)
-project(mist_sdk VERSION 0.2.0 LANGUAGES CXX) # the release this is, or the next one
+project(mist_sdk VERSION 0.3.0 LANGUAGES CXX) # the release this is, or the next one
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)

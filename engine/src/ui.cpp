@@ -409,20 +409,21 @@ void Ui::Impl::end_frame(const TouchControls& controls, const Input& input) {
     // Light on dark, to be seen over any scene.
     const vec4 faint(vec3(controls.color), controls.color.a * 0.5f), dark(vec3(0), controls.color.a * 0.6f);
 
-    if (Internal::of(input).uses(OnScreen::Stick)) {
-        const bool held = pointers.stick_held();
+    for (Side side : {Side::Left, Side::Right}) {
+        const bool left = side == Side::Left;
+        if (!Internal::of(input).uses(left ? OnScreen::LeftStick : OnScreen::RightStick)) continue;
+        const std::optional<vec2> start = pointers.stick_start(side);
         const float radius = controls.stick_size * 0.5f;
         // While nobody holds it, it waits where a thumb is likely to be.
-        const vec2 base = held ? pointers.stick_start()
-                               : vec2(screen.safe.min.x, screen.safe.max.y) + vec2(1, -1) * (radius + 50);
-        vec2 thumb = pointers.stick(controls) * radius;
-        thumb.y = -thumb.y;
+        const vec2 corner(left ? screen.safe.min.x : screen.safe.max.x, screen.safe.max.y);
+        const vec2 base = start.value_or(corner + vec2(left ? 1 : -1, -1) * (radius + 50));
+        const vec2 thumb = pointers.stick(side, controls) * vec2(radius, -radius);
         auto disc = [&](vec2 center, float r, vec4 color, float border) {
             add_box({center - r, center + r}, color, r, border);
         };
         disc(base, radius, dark, 0);
         disc(base, radius, controls.color, 4);
-        disc(base + thumb, radius * 0.45f, held ? controls.color : faint, 0);
+        disc(base + thumb, radius * 0.45f, start ? controls.color : faint, 0);
     }
     if (Internal::of(input).uses(OnScreen::Button)) {
         const Rect r = on_screen_button_rect(screen, controls);

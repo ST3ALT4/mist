@@ -6,6 +6,7 @@
 #include <mist/camera.h>
 #include <mist/collision.h>
 #include <mist/components.h>
+#include <mist/grid.h>
 #include <mist/input.h>
 #include <mist/light.h>
 #include <mist/log.h>

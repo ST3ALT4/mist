@@ -105,10 +105,10 @@ void Pointers::down(uint64_t id, vec2 position, const Screen& screen, const Touc
         if (state.uses(OnScreen::Button) && glm::distance(position, button) < controls.button_size * 0.65f) {
             press.owner = Owner::OnScreenButton;
             state.on_screen.set(true);
-        } else if (state.uses(OnScreen::Stick) && !stick_held() && position.x < screen.size.x * 0.5f &&
-                   position.y > screen.size.y * 0.3f) {
-            press.owner = Owner::Stick;
-            stick_start_ = position;
+        } else if (position.y > screen.size.y * 0.3f) {
+            const Side side = position.x < screen.size.x * 0.5f ? Side::Left : Side::Right;
+            if (state.uses(side == Side::Left ? OnScreen::LeftStick : OnScreen::RightStick) && !stick_start(side))
+                press.owner = stick_owner(side);
         }
     }
     presses_.push_back(press);
@@ -259,24 +259,32 @@ void Pointers::hold(vec2 direction, float seconds) {
 void Pointers::hide_controls(Input& input) {
     input.touch = false;
     for (Press& p : presses_)
-        if (p.owner == Owner::Stick || p.owner == Owner::OnScreenButton) p.owner = Owner::Nobody;
+        if (p.owner == Owner::LeftStick || p.owner == Owner::RightStick || p.owner == Owner::OnScreenButton)
+            p.owner = Owner::Nobody;
     Internal::of(input).on_screen.down = false;
 }
 
 void Pointers::apply(Input& input) {
     auto& state = Internal::of(input);
-    const bool stick = state.uses(OnScreen::Stick), button = state.uses(OnScreen::Button);
+    const bool left = state.uses(OnScreen::LeftStick), right = state.uses(OnScreen::RightStick);
+    const bool button = state.uses(OnScreen::Button);
     for (Press& p : presses_)
-        if ((p.owner == Owner::Stick && !stick) || (p.owner == Owner::OnScreenButton && !button))
+        if ((p.owner == Owner::LeftStick && !left) || (p.owner == Owner::RightStick && !right) ||
+            (p.owner == Owner::OnScreenButton && !button))
             p.owner = Owner::Nobody;
     if (!on_screen_button_held()) state.on_screen.down = false;
 }
 
-vec2 Pointers::stick(const TouchControls& controls) const {
-    const Press* press = find_owner(Owner::Stick);
+std::optional<vec2> Pointers::stick_start(Side side) const {
+    const Press* press = find_owner(stick_owner(side));
+    return press ? std::optional(press->start) : std::nullopt;
+}
+
+vec2 Pointers::stick(Side side, const TouchControls& controls) const {
+    const Press* press = find_owner(stick_owner(side));
     if (!press || controls.stick_size <= 0) return vec2(0);
     constexpr float kDeadZone = 0.1f;
-    const vec2 d = (press->position - stick_start_) / (controls.stick_size * 0.5f);
+    const vec2 d = (press->position - press->start) / (controls.stick_size * 0.5f);
     const float length = glm::length(d);
     if (length <= kDeadZone) return vec2(0);
     return vec2(d.x, -d.y) / std::max(length, 1.0f);

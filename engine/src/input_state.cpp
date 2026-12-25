@@ -97,7 +97,7 @@ bool Input::Impl::uses(OnScreen control) const {
             });
         });
     };
-    return control == OnScreen::Stick ? in(sticks) : in(actions);
+    return control == OnScreen::Button ? in(actions) : in(sticks);
 }
 
 void Input::Impl::end_update() {
@@ -112,7 +112,7 @@ void Input::Impl::drop_all() {
     pad.fill({});
     for (auto& [id, g] : gamepads) g = {};
     on_screen = {};
-    on_screen_stick = vec2(0);
+    on_screen_sticks = {};
 }
 
 // ---- the game's side
@@ -124,7 +124,7 @@ void Input::stick(const std::string& name, std::vector<StickInput> inputs, const
     for (const StickInput& i : inputs) {
         const Pad* pad = std::get_if<Pad>(&i);
         const OnScreen* control = std::get_if<OnScreen>(&i);
-        if ((pad && !is_stick(*pad)) || (control && *control != OnScreen::Stick))
+        if ((pad && !is_stick(*pad)) || (control && *control == OnScreen::Button))
             throw std::logic_error("the stick '" + name + "' cannot be a button");
     }
     impl_->sticks[name] = {std::move(inputs), options.group};
@@ -152,7 +152,7 @@ vec2 Input::stick(std::string_view name) const {
         } else if (const Pad* p = std::get_if<Pad>(&i)) {
             sum += impl_->pad_stick(*p);
         } else {
-            sum += impl_->on_screen_stick;
+            sum += impl_->on_screen_sticks[std::get<OnScreen>(i) == OnScreen::RightStick];
         }
     }
     return sum / std::max(glm::length(sum), 1.0f);

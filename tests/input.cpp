@@ -100,13 +100,13 @@ TEST(two_gamepads_hold_one_button) {
 TEST(groups_turn_off) {
     Rig r;
     r.input.action("jump", {Key::Space, OnScreen::Button}, {.group = "walking"});
-    r.input.stick("move", {Keys::Wasd, OnScreen::Stick}, {.group = "walking"});
+    r.input.stick("move", {Keys::Wasd, OnScreen::LeftStick}, {.group = "walking"});
     r.input.action("menu", {Key::Escape});
-    CHECK(r.state.uses(OnScreen::Button) && r.state.uses(OnScreen::Stick));
+    CHECK(r.state.uses(OnScreen::Button) && r.state.uses(OnScreen::LeftStick));
     r.input.enable("walking", false);
     for (const Key k : {Key::Space, Key::W, Key::Escape}) r.key(k, true);
     CHECK(!r.input.pressed("jump") && r.input.stick("move") == vec2(0) && r.input.pressed("menu"));
-    CHECK(!r.state.uses(OnScreen::Button) && !r.state.uses(OnScreen::Stick));
+    CHECK(!r.state.uses(OnScreen::Button) && !r.state.uses(OnScreen::LeftStick));
     r.state.end_update();
     r.input.enable("walking", true);
     CHECK(!r.input.pressed("jump") && r.input.down("jump")); // was pressed for something else
@@ -132,7 +132,12 @@ TEST(wrong_names_and_inputs_are_errors) {
     CHECK(!error_of([&] { r.input.stick("jump"); }).empty());
     CHECK(!error_of([&] { r.input.enable("walking", false); }).empty());
     CHECK(!error_of([&] { r.input.action("a", {Pad::LeftStick}); }).empty());
-    CHECK(!error_of([&] { r.input.action("a", {OnScreen::Stick}); }).empty());
+    CHECK(!error_of([&] { r.input.action("a", {OnScreen::LeftStick}); }).empty());
     CHECK(!error_of([&] { r.input.stick("a", {Pad::South}); }).empty());
     CHECK(!error_of([&] { r.input.stick("a", {OnScreen::Button}); }).empty());
+    CHECK(!error_of([&] { r.input.action("a", {OnScreen::RightStick}); }).empty());
+    r.input.stick("left", {OnScreen::LeftStick});
+    r.input.stick("right", {OnScreen::RightStick});
+    r.state.on_screen_sticks = {vec2(1, 0), vec2(0, 1)};
+    CHECK(near(r.input.stick("left"), {1, 0}) && near(r.input.stick("right"), {0, 1}));
 }

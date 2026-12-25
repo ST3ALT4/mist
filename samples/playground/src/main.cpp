@@ -226,7 +226,7 @@ class PlaygroundGame : public Game {
 public:
     void configure(Config& config) override { config.title = "Playground"; }
     void init(Engine& engine) override {
-        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick});
+        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::LeftStick});
         engine.input.action("jump", {Key::Space, Pad::South, OnScreen::Button});
         engine.input.action("turn left", {Key::Q, Pad::LeftShoulder});
         engine.input.action("turn right", {Key::E, Pad::RightShoulder});

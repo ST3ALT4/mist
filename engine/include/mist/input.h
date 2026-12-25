@@ -44,7 +44,7 @@ enum class Pad : uint8_t {
 };
 
 // What the engine shows on touch screens; see TouchControls.
-enum class OnScreen : uint8_t { Stick, Button };
+enum class OnScreen : uint8_t { LeftStick, RightStick, Button };
 
 using ButtonInput = std::variant<Key, Pad, OnScreen>;
 using StickInput = std::variant<Keys, Pad, OnScreen>;
@@ -54,7 +54,7 @@ struct InputOptions {
 };
 
 // A game names what the player can do, once, in Game::init, and asks for it by that name:
-//     input.stick("move", {Keys::Wasd, Pad::LeftStick, OnScreen::Stick});
+//     input.stick("move", {Keys::Wasd, Pad::LeftStick, OnScreen::LeftStick});
 //     input.action("jump", {Key::Space, Pad::South, OnScreen::Button});
 //     ...
 //     if (input.pressed("jump")) ...

@@ -234,7 +234,8 @@ void release_input(Engine& engine) {
 void begin_update(Engine& engine) {
     Pointers& pointers = Internal::of(engine.ui).pointers;
     pointers.apply(engine.input);
-    Internal::of(engine.input).on_screen_stick = pointers.stick(engine.controls);
+    for (Side side : {Side::Left, Side::Right})
+        Internal::of(engine.input).on_screen_sticks[size_t(side)] = pointers.stick(side, engine.controls);
 }
 
 void end_update(Engine& engine) {

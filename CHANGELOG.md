@@ -3,6 +3,11 @@
 Each 0.x may break games made with the one before; what to change is listed here. Releases
 such as 0.1.1 only fix things. See "Versions" in the README.
 
+## 0.3.0 (in progress)
+
+- `OnScreen::Stick` is now `OnScreen::LeftStick`, and there is an `OnScreen::RightStick`.
+- `Grid` finds what is near a place, for crowds of enemies and bullets.
+
 ## 0.2.0
 
 Games are now made of scenes. To upgrade:

@@ -12,7 +12,7 @@ public:
 
     // Loads what all scenes need, says what the player can do, and shows the first scene.
     void init(Engine& engine) override {
-        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick}, {.group = "walking"});
+        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::LeftStick}, {.group = "walking"});
         engine.input.action("jump", {Key::Space, Pad::South, OnScreen::Button}, {.group = "walking"});
         engine.input.action("pause", {Key::Escape, Pad::Start});
         engine.controls.button_label = "Jump";

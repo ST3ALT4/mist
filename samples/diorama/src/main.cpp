@@ -163,7 +163,7 @@ class DioramaGame : public Game {
 public:
     void configure(Config& config) override { config.title = "Diorama"; }
     void init(Engine& engine) override {
-        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::Stick}, {.group = "walking"});
+        engine.input.stick("move", {Keys::Wasd, Keys::Arrows, Pad::LeftStick, OnScreen::LeftStick}, {.group = "walking"});
         engine.input.action("jump", {Key::Space, Pad::South, OnScreen::Button}, {.group = "walking"});
         engine.input.action("turn left", {Key::Q, Pad::LeftShoulder}, {.group = "walking"});
         engine.input.action("turn right", {Key::E, Pad::RightShoulder}, {.group = "walking"});
